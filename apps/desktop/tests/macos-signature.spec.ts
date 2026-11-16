@@ -165,11 +165,21 @@ describe('desktop macOS release signature', () => {
     expect(portablePath(config.directories.output)).toContain(`/targets/mac-${arch}/unsigned-artifacts`)
     expect(config.artifactName).toBe('deepseek-harness-${version}-${os}-${arch}-unsigned.${ext}')
     expect(config.mac).toMatchObject({ identity: '-', forceCodeSigning: false, notarize: false, target: ['dmg'] })
+    expect(config.mac.icon).toEqual(expect.stringMatching(/[\\/]resources[\\/]icon-local-macos\.png$/u))
+    expect(config.extraResources.find(resource => resource.to === 'icon.png')?.from).toBe(config.mac.icon)
     expect(config.dmg).toMatchObject({ sign: false, writeUpdateInfo: false })
     expect(config.publish).toBeNull()
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     await expect(config.afterSign({ electronPlatformName: 'darwin' } as Parameters<typeof config.afterSign>[0])).resolves.toBeUndefined()
     expect(config.artifactBuildCompleted({ file: '/tmp/local-unsigned.dmg' })).toBeUndefined()
+  })
+
+  it('names the architecture distribution Turing Harness', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const config = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.example.architecture',
+      DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_DISTRIBUTION: 'architecture' }, 'darwin', 'arm64')
+    expect(config.productName).toBe('Turing Harness')
+    expect(config.extraMetadata.productName).toBe('Turing Harness')
   })
 
   it('omits mandatory-update policy from local macOS builds even when release settings are supplied', async () => {

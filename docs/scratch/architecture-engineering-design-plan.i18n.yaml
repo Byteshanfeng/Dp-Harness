@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for architecture-engineering-design-plan.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/scratch/architecture-engineering-design-plan.md
+/deepseek-harness-architectural-concept-design-proposal:
+  en: 6dc306dff7e26535
+  zh: b358de397cdbf65b
+/deepseek-harness-architectural-concept-design-proposal/in-one-sentence:
+  en: 6e51fedfd966aacd
+  zh: 301894929f0a7b63
+/deepseek-harness-architectural-concept-design-proposal/what-the-first-release-can-do:
+  en: 3d1eb6f09380c3c5
+  zh: 7ea48904dbd4b5ac
+/deepseek-harness-architectural-concept-design-proposal/how-it-fits-the-existing-system:
+  en: 5b27e915d518c04d
+  zh: 592028ff6ba7e43d
+/deepseek-harness-architectural-concept-design-proposal/components-to-build:
+  en: 9626b8819d164908
+  zh: c2d1622fa369f507
+/deepseek-harness-architectural-concept-design-proposal/how-to-save-data-and-versions:
+  en: a9d76fa362dd60dc
+  zh: 2a5a76708d28456c
+/deepseek-harness-architectural-concept-design-proposal/implementation-phases:
+  en: 6a20cd6c3fedacc7
+  zh: ea35b93ac8b2db81
+/deepseek-harness-architectural-concept-design-proposal/what-comes-later:
+  en: d7ad39217eb171a0
+  zh: c57012d4e2cb6a03
+/deepseek-harness-architectural-concept-design-proposal/acceptance-and-costs:
+  en: 2c1e8a8d78fdceae
+  zh: 55f4e63c50aa3f2b
+/deepseek-harness-architectural-concept-design-proposal/references:
+  en: cb0acc72ab246cfd
+  zh: 4eade9fd2d752110
+/deepseek-harness-architectural-concept-design-proposal/open-decisions:
+  en: 9327e5e249b99b56
+  zh: 2af26a4261a39c57

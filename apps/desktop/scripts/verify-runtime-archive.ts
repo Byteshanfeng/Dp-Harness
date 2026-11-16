@@ -49,5 +49,13 @@ export async function verifyRuntimeArchive(archivePath: string, expected: Deskto
     if (!entry.isFile() || !unpacked.has(path)) throw new Error(`desktop runtime: unexpected unpacked entry ${path}`)
   }
   files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
-  if (JSON.stringify(files) !== JSON.stringify(expected.files)) throw new Error('desktop runtime: ASAR integrity verification failed')
+  if (JSON.stringify(files) !== JSON.stringify(expected.files)) {
+    const expectedFiles = new Map(expected.files.map(file => [file.path, file]))
+    const actualFiles = new Set(files.map(file => file.path))
+    const changed = files.find(file => JSON.stringify(file) !== JSON.stringify(expectedFiles.get(file.path)))
+    const missing = expected.files.find(file => !actualFiles.has(file.path))
+    const detail = changed !== undefined ? `${expectedFiles.has(changed.path) ? 'changed' : 'added'} ${changed.path}`
+      : missing !== undefined ? `missing ${missing.path}` : 'file inventory order changed'
+    throw new Error(`desktop runtime: ASAR integrity verification failed: ${detail}`)
+  }
 }

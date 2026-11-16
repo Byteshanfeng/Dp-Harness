@@ -34,6 +34,7 @@ const state = vi.hoisted(() => ({
   welcomeLocale: undefined as DesktopLocale | undefined,
   preference: 'zh',
   hasApiKey: false,
+  workspaceStart: false,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   listeners: new Map<string, (...args: unknown[]) => void>(),
   contents: undefined as { mainFrame: { url: string } } | undefined,
@@ -113,6 +114,9 @@ vi.mock('../src/project-manager.ts', () => ({ DesktopProjectManager: class {
   applyRelease = vi.fn(async () => {})
   canRecoverProfile = vi.fn(() => true)
 } }))
+vi.mock('../src/distribution.ts', () => ({
+  readDesktopDistribution: () => ({ schemaVersion: 1, welcome: state.workspaceStart ? 'workspace' : 'account', bundles: [] }),
+}))
 vi.mock('../src/host-process.ts', () => ({
   DesktopHostProcess: class {
     start = state.startHost
@@ -167,11 +171,36 @@ vi.mock('../src/welcome-window.ts', () => ({
 }))
 
 afterEach(() => {
+  state.workspaceStart = false
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+it('opens a local workspace without an API key or official account watcher', async () => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  state.workspaceStart = true
+  state.hasApiKey = false
+  state.operations = undefined
+  state.accountListener = undefined
+  vi.useFakeTimers()
+  for (const [name, value] of Object.entries({
+    DSH_CLIENT_VERSION: '1.2.3', DSH_DESKTOP_NODE_BINARY: '/runtime/node', DSH_DESKTOP_PNPM_ENTRY: '/runtime/pnpm',
+    DSH_DESKTOP_DSH_DIR: '/runtime/dsh', DSH_DESKTOP_PRIMARY_RUNTIME_DIR: '/runtime/primary-runtime', DSH_DESKTOP_OPEN_DEVTOOLS: '0',
+  })) vi.stubEnv(name, value)
+  vi.stubEnv('DSH_DESKTOP_HOST_INSPECT_PORT', undefined)
+  vi.stubEnv('DSH_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
+  vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+  expect(state.startHost).toHaveBeenCalledOnce()
+  expect(state.beforeWelcome).not.toHaveBeenCalled()
+  expect(state.operations).toBeUndefined()
+  expect(state.accountListener).toBeUndefined()
+  expect(state.windowOptions?.webPreferences).toMatchObject({ contextIsolation: true, sandbox: true })
 })
 
 it.each([false, true])('starts welcome onboarding without carrying update focus into login or skip (Windows update=%s)', async (updated) => {

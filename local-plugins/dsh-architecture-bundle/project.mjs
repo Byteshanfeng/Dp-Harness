@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, constants } from 'node:fs'
 import { copyFile, mkdir, open, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { defineTool } from './host-modules.mjs'
 
 function isWithin(root, path) {
@@ -28,6 +28,44 @@ function positive(value, label) {
 function finite(value, label) {
   if (!Number.isFinite(value)) throw new Error(`${label} overflowed`)
   return value
+}
+
+async function readVersion(versions, versionId, signal) {
+  const directory = await realpath(join(versions, requireId(versionId, 'version_id')))
+  if (!isWithin(await realpath(versions), directory)) throw new Error('Version directory links outside this Session')
+  const manifestPath = await realpath(join(directory, 'manifest.json'))
+  if (!isWithin(directory, manifestPath)) throw new Error('Version manifest links outside its directory')
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+  if (manifest === null || typeof manifest !== 'object' || ![1, 2].includes(manifest.formatVersion) || manifest.versionId !== versionId
+    || !Array.isArray(manifest.files) || manifest.files.length === 0) throw new Error('Unsupported or invalid architecture version manifest')
+  const files = []
+  for (const file of manifest.files) {
+    signal.throwIfAborted()
+    if (file === null || typeof file !== 'object' || typeof file.path !== 'string' || typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)
+      || !Number.isSafeInteger(file.bytes) || file.bytes <= 0) throw new Error('Invalid recorded output metadata')
+    const legacyWindows = manifest.formatVersion === 1 && win32.isAbsolute(file.path)
+    const name = legacyWindows ? win32.basename(file.path) : basename(file.path)
+    const parentName = legacyWindows ? win32.basename(win32.dirname(file.path)) : basename(dirname(file.path))
+    if (name === '.' || name === '..' || (manifest.formatVersion === 2 && (name !== file.path || file.path.includes('\\')))
+      || (manifest.formatVersion === 1 && (!(isAbsolute(file.path) || legacyWindows) || parentName !== versionId))) {
+      throw new Error('Invalid recorded output path')
+    }
+    const path = await realpath(join(directory, name))
+    const info = await stat(path)
+    if (!isWithin(directory, path) || !info.isFile() || info.size !== file.bytes
+      || file.sha256 !== await digestFile(path, signal)) throw new Error('Recorded output no longer matches its version hash')
+    files.push({ ...file, path })
+  }
+  let brief = null
+  if (manifest.briefId !== null) {
+    requireId(manifest.briefId, 'briefId')
+    const path = await realpath(join(directory, 'brief.json'))
+    if (!isWithin(directory, path) || manifest.briefSha256 !== await digestFile(path, signal)) {
+      throw new Error('Recorded project brief no longer matches its version hash')
+    }
+    brief = JSON.parse(await readFile(path, 'utf8'))
+  }
+  return { manifest, manifestPath, files, brief }
 }
 
 function schemeDxf(width, depth) {
@@ -73,13 +111,14 @@ export function schemeMetrics(input) {
 }
 
 /** Register project intake and version tools in one Agent's scoped context. */
-export async function registerProjectTools(ctx, { root, allowedRoot, sessionDirectory, maxInputBytes, maxDxfHeaderBytes }) {
+export async function registerProjectTools(ctx, { root, allowedRoot, allowedInputRoot = allowedRoot, sessionDirectory, maxInputBytes, maxDxfHeaderBytes }) {
   const inputs = join(sessionDirectory, 'inputs')
   const briefs = join(sessionDirectory, 'briefs')
   const outputs = join(sessionDirectory, 'outputs')
   const versions = join(sessionDirectory, 'versions')
-  await Promise.all([inputs, briefs, outputs, versions].map(path => mkdir(path, { recursive: true })))
-  for (const path of [inputs, briefs, outputs, versions]) {
+  const reviews = join(sessionDirectory, 'reviews')
+  await Promise.all([inputs, briefs, outputs, versions, reviews].map(path => mkdir(path, { recursive: true })))
+  for (const path of [inputs, briefs, outputs, versions, reviews]) {
     if (!isWithin(sessionDirectory, await realpath(path))) throw new Error('Architecture Session directory links outside its own workspace')
   }
 
@@ -87,8 +126,8 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
   try {
     disposers.push(ctx.tools.register(defineTool({
       name: 'architecture_stage_file',
-      description: 'Copy an IFC, IDS or DXF from the shared architecture workspace into this Session. Use the returned path with review or CAD tools.',
-      parameters: { file_path: { type: 'string', required: true, description: 'Existing .ifc, .ids or .dxf file in the architecture workspace.' } },
+      description: 'Copy an IFC, IDS or DXF from the configured project input directory into this Session. Use the returned path with review or CAD tools.',
+      parameters: { file_path: { type: 'string', required: true, description: 'Existing .ifc, .ids or .dxf file in the selected project directory.' } },
       output: {
         schema: { type: 'object', additionalProperties: false, properties: {
           filePath: { type: 'string', required: true }, sourcePath: { type: 'string', required: true },
@@ -99,8 +138,8 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
       async execute({ file_path }, execution) {
         execution.signal.throwIfAborted()
         const source = await realpath(resolve(file_path))
-        if (!isWithin(allowedRoot, source) || isWithin(join(allowedRoot, 'sessions'), source)) {
-          throw new Error('Project input must be in the shared architecture workspace, outside other Sessions')
+        if (!isWithin(allowedInputRoot, source) || isWithin(join(allowedRoot, 'sessions'), source)) {
+          throw new Error('Project input must be in the configured project directory, outside other Sessions')
         }
         const extension = extname(source).toLowerCase()
         if (extension !== '.ifc' && extension !== '.ids' && extension !== '.dxf') throw new Error('Project input must have a .ifc, .ids or .dxf extension')
@@ -267,7 +306,7 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
 
     disposers.push(ctx.tools.register(defineTool({
       name: 'architecture_record_version',
-      description: 'Preserve verified IFC or scheme outputs in a new version with hashes; include a project brief for scheme versions.',
+      description: 'Save an unreviewed IFC or scheme snapshot with hashes. Saving does not certify checks or approve delivery; use architecture_review_version after review.',
       parameters: {
         brief_id: { type: 'string', description: 'Required for a scheme version; omit for an IFC review version.' },
         file_paths: { type: 'array', required: true, items: { type: 'string' }, description: 'Files exported into this Session\'s outputs directory.' },
@@ -278,7 +317,7 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
           versionId: { type: 'string', required: true }, manifestPath: { type: 'string', required: true },
           files: { type: 'json', required: true },
         } },
-        render: (_args, value) => `Saved architecture version ${value.versionId} at ${value.manifestPath}: ${JSON.stringify(value.files)}.`,
+        render: (_args, value) => `Saved unreviewed architecture snapshot ${value.versionId} at ${value.manifestPath}: ${JSON.stringify(value.files)}.`,
       },
       async execute({ brief_id, file_paths, parent_version }, execution) {
         execution.signal.throwIfAborted()
@@ -286,7 +325,7 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
         const briefHash = briefId === null ? null : await digestFile(join(briefs, `${briefId}.json`), execution.signal)
         if (parent_version !== undefined) {
           const parent = requireId(parent_version, 'parent_version')
-          await readFile(join(versions, parent, 'manifest.json'))
+          await readVersion(versions, parent, execution.signal)
         }
         if (!Array.isArray(file_paths) || file_paths.length === 0) throw new Error('file_paths must contain at least one file')
         const versionId = randomUUID()
@@ -311,18 +350,132 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
             const after = await stat(source)
             if (before.size !== after.size || before.mtimeMs !== after.mtimeMs
               || sha256 !== await digestFile(source, execution.signal)) throw new Error(`Output changed during version capture: ${source}`)
-            files.push({ path: target, sourcePath: source, sha256, bytes: before.size })
+            files.push({ path: basename(target), sourcePath: relative(sessionDirectory, source), sha256, bytes: before.size })
           }
           const manifestPath = join(directory, 'manifest.json')
-          const manifest = { formatVersion: 1, versionId, createdAt: new Date().toISOString(),
-            generator: 'dsh-architecture-bundle@0.1.4', briefId, briefSha256: briefHash,
+          const manifest = { formatVersion: 2, versionId, createdAt: new Date().toISOString(),
+            generator: 'dsh-architecture-bundle@0.1.5', briefId, briefSha256: briefHash,
             parentVersion: parent_version ?? null, files }
           await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' })
-          return { versionId, manifestPath, files }
+          return { versionId, manifestPath, files: files.map(file => ({ ...file, path: join(directory, file.path) })) }
         } catch (error) {
           await rm(directory, { recursive: true, force: true })
           throw error
         }
+      },
+    })))
+
+    disposers.push(ctx.tools.register(defineTool({
+      name: 'architecture_review_version',
+      description: 'Record a designer-approved review decision for an immutable version. Attach actual reports for every declared check. Approval records the designer decision, not independent regulatory certification. Deliver files with the approved receipt.',
+      parameters: {
+        version_id: { type: 'string', required: true },
+        reviewer: { type: 'string', required: true, description: 'Designer responsible for confirming the declared checks.' },
+        decision: { type: 'string', required: true, enum: ['approve', 'request_changes'] },
+        checks: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
+          rule_id: { type: 'string', required: true, description: 'Rule identifier including its version and thresholds, or a named manual check.' },
+          status: { type: 'string', required: true, enum: ['pass', 'fail', 'not_run'] },
+          evidence_path: { type: 'string', required: true, description: 'Nonempty report in this Session outputs directory; record input hashes, units, tool versions and findings in the report.' },
+        } } },
+      },
+      output: {
+        schema: { type: 'object', additionalProperties: false, properties: {
+          reviewId: { type: 'string', required: true }, versionId: { type: 'string', required: true },
+          decision: { type: 'string', required: true }, receiptPath: { type: 'string', required: true }, files: { type: 'json', required: true },
+        } },
+        render: (_args, value) => `Architecture review ${value.reviewId}: ${value.decision}. Version ${value.versionId}; review receipt ${value.receiptPath}. Files: ${JSON.stringify(value.files)}.`,
+      },
+      async execute({ version_id, reviewer, decision, checks }, execution) {
+        execution.signal.throwIfAborted()
+        const version = await readVersion(versions, version_id, execution.signal)
+        const manifestSha256 = await digestFile(version.manifestPath, execution.signal)
+        if (typeof reviewer !== 'string' || !reviewer.trim()) throw new Error('reviewer is required')
+        if (!['approve', 'request_changes'].includes(decision)) throw new Error('Invalid review decision')
+        if (!Array.isArray(checks) || checks.length === 0) throw new Error('Review requires at least one declared check')
+        const rules = new Set()
+        for (const check of checks) {
+          if (!check || typeof check.rule_id !== 'string' || !check.rule_id.trim() || rules.has(check.rule_id.trim())
+            || !['pass', 'fail', 'not_run'].includes(check.status) || typeof check.evidence_path !== 'string') throw new Error('Invalid or duplicate review check')
+          rules.add(check.rule_id.trim())
+          if (decision === 'approve' && check.status !== 'pass') throw new Error('Approval requires every declared check to pass; record request_changes for failed or unperformed checks')
+        }
+        const reviewId = randomUUID()
+        const directory = join(reviews, reviewId)
+        await mkdir(directory)
+        try {
+          const evidence = []
+          for (const [index, check] of checks.entries()) {
+            execution.signal.throwIfAborted()
+            const source = await realpath(resolve(check.evidence_path))
+            if (!isWithin(outputs, source)) throw new Error('Review evidence must be in this Session outputs directory')
+            const info = await stat(source)
+            if (!info.isFile() || info.size === 0 || info.size > maxInputBytes) throw new Error('Review evidence must be a nonempty report within the input size limit')
+            const target = join(directory, `${index + 1}-${basename(source)}`)
+            await copyFile(source, target, constants.COPYFILE_EXCL)
+            const sha256 = await digestFile(target, execution.signal)
+            const after = await stat(source)
+            if ((await stat(target)).size !== info.size || after.size !== info.size || after.mtimeMs !== info.mtimeMs
+              || sha256 !== await digestFile(source, execution.signal)) throw new Error('Review evidence changed during capture')
+            evidence.push({ ruleId: check.rule_id.trim(), status: check.status, path: basename(target), sha256, bytes: info.size })
+          }
+          const checked = await readVersion(versions, version_id, execution.signal)
+          if (manifestSha256 !== await digestFile(checked.manifestPath, execution.signal)) throw new Error('Version manifest changed during review capture')
+          const receiptPath = join(directory, 'review.json')
+          execution.signal.throwIfAborted()
+          await writeFile(receiptPath, `${JSON.stringify({ formatVersion: 1, reviewId, versionId: version_id,
+            manifestSha256, reviewer: reviewer.trim(), decision, createdAt: new Date().toISOString(),
+            files: checked.files.map(file => ({ path: basename(file.path), sha256: file.sha256 })), checks: evidence }, null, 2)}\n`, { flag: 'wx' })
+          return { reviewId, versionId: version_id, decision, receiptPath, files: checked.files }
+        } catch (error) {
+          await rm(directory, { recursive: true, force: true })
+          throw error
+        }
+      },
+    })))
+
+    disposers.push(ctx.tools.register(defineTool({
+      name: 'architecture_read_review',
+      description: 'Verify a saved review receipt, evidence copies and version hashes after restart or relocation. Return current file paths; changed evidence or outputs stop delivery.',
+      parameters: { review_id: { type: 'string', required: true } },
+      output: {
+        schema: { type: 'object', additionalProperties: false, properties: {
+          reviewId: { type: 'string', required: true }, versionId: { type: 'string', required: true },
+          decision: { type: 'string', required: true }, reviewer: { type: 'string', required: true },
+          files: { type: 'json', required: true }, checks: { type: 'json', required: true },
+        } },
+        render: (_args, value) => `Verified review receipt ${value.reviewId}: ${value.decision}, designer ${value.reviewer}. Version ${value.versionId}. Files: ${JSON.stringify(value.files)}. Checks: ${JSON.stringify(value.checks)}.`,
+      },
+      async execute({ review_id }, execution) {
+        execution.signal.throwIfAborted()
+        const reviewId = requireId(review_id, 'review_id')
+        const directory = await realpath(join(reviews, reviewId))
+        const receiptPath = await realpath(join(directory, 'review.json'))
+        if (!isWithin(await realpath(reviews), directory) || !isWithin(directory, receiptPath)) throw new Error('Review links outside its Session directory')
+        const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+        if (receipt === null || receipt.formatVersion !== 1 || receipt.reviewId !== reviewId
+          || !['approve', 'request_changes'].includes(receipt.decision) || typeof receipt.reviewer !== 'string' || !receipt.reviewer.trim()
+          || !Array.isArray(receipt.checks) || receipt.checks.length === 0) throw new Error('Invalid review receipt')
+        const version = await readVersion(versions, receipt.versionId, execution.signal)
+        if (receipt.manifestSha256 !== await digestFile(version.manifestPath, execution.signal)
+          || JSON.stringify(receipt.files) !== JSON.stringify(version.files.map(file => ({ path: basename(file.path), sha256: file.sha256 })))) {
+          throw new Error('Review no longer matches its version')
+        }
+        const checks = []
+        const rules = new Set()
+        for (const check of receipt.checks) {
+          execution.signal.throwIfAborted()
+          if (!check || typeof check.ruleId !== 'string' || !check.ruleId.trim() || rules.has(check.ruleId)
+            || !['pass', 'fail', 'not_run'].includes(check.status) || (receipt.decision === 'approve' && check.status !== 'pass')
+            || typeof check.path !== 'string' || check.path !== basename(check.path) || check.path.includes('\\')
+            || !Number.isSafeInteger(check.bytes) || check.bytes <= 0) throw new Error('Invalid review evidence metadata')
+          rules.add(check.ruleId)
+          const path = await realpath(join(directory, check.path))
+          const info = await stat(path)
+          if (!isWithin(directory, path) || !info.isFile() || info.size !== check.bytes
+            || check.sha256 !== await digestFile(path, execution.signal)) throw new Error('Review evidence no longer matches its hash')
+          checks.push({ ...check, path })
+        }
+        return { reviewId, versionId: receipt.versionId, decision: receipt.decision, reviewer: receipt.reviewer, files: version.files, checks }
       },
     })))
 
@@ -342,27 +495,11 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
         execution.signal.throwIfAborted()
         const beforeVersion = requireId(before_version, 'before_version')
         const afterVersion = requireId(after_version, 'after_version')
-        const beforeDirectory = join(versions, beforeVersion)
-        const afterDirectory = join(versions, afterVersion)
-        const before = JSON.parse(await readFile(join(beforeDirectory, 'manifest.json'), 'utf8'))
-        const after = JSON.parse(await readFile(join(afterDirectory, 'manifest.json'), 'utf8'))
-        for (const [directory, manifest] of [[beforeDirectory, before], [afterDirectory, after]]) {
-          if (!Array.isArray(manifest.files) || manifest.files.length === 0) throw new Error('Recorded version has no output files')
-          for (const file of manifest.files) {
-            execution.signal.throwIfAborted()
-            const path = await realpath(file.path)
-            if (!isWithin(directory, path) || file.sha256 !== await digestFile(path, execution.signal)) {
-              throw new Error('Recorded output no longer matches its version hash')
-            }
-          }
-        }
-        if (before.briefId === null || after.briefId === null) throw new Error('Scheme comparison requires a project brief in both versions')
-        const beforeBriefPath = join(beforeDirectory, 'brief.json')
-        const afterBriefPath = join(afterDirectory, 'brief.json')
-        if (before.briefSha256 !== await digestFile(beforeBriefPath, execution.signal)
-          || after.briefSha256 !== await digestFile(afterBriefPath, execution.signal)) throw new Error('Recorded project brief no longer matches its version hash')
-        const beforeBrief = JSON.parse(await readFile(beforeBriefPath, 'utf8'))
-        const afterBrief = JSON.parse(await readFile(afterBriefPath, 'utf8'))
+        const before = await readVersion(versions, beforeVersion, execution.signal)
+        const after = await readVersion(versions, afterVersion, execution.signal)
+        if (before.brief === null || after.brief === null) throw new Error('Scheme comparison requires a project brief in both versions')
+        const beforeBrief = before.brief
+        const afterBrief = after.brief
         const changed = (left, right) => Object.fromEntries(Object.keys(left).filter(key =>
           key in right && JSON.stringify(left[key]) !== JSON.stringify(right[key])).map(key =>
           [key, { before: left[key], after: right[key] }]))
@@ -375,7 +512,7 @@ export async function registerProjectTools(ctx, { root, allowedRoot, sessionDire
       },
     })))
 
-    return { root, sessionDirectory, inputs, briefs, outputs, versions,
+    return { root, sessionDirectory, inputs, briefs, outputs, versions, reviews,
       dispose: () => { for (const dispose of disposers.reverse()) dispose() } }
   } catch (error) {
     for (const dispose of disposers.reverse()) dispose()

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -59,7 +59,21 @@ it('smokes an x64 target verified on an arm64 build host without revalidating ag
   await smokePreparedRuntime(root, electron, resources, descriptor)
   expect(payload.mock.calls[0]![0]).toBe(electron)
   expect(payload.mock.calls[0]![1]).toEqual(expect.arrayContaining([root, resources]))
-  expect(smokeDesktopRuntime).toHaveBeenCalledWith(root, electron, descriptor, expect.any(Object), resources)
+  expect(smokeDesktopRuntime).toHaveBeenCalledWith(root, electron, descriptor, expect.any(Object), resources, [])
   const environment = vi.mocked(smokeDesktopRuntime).mock.calls[0]![3]
   expect(existsSync(environment.NARB_NATIVE_CACHE_DIR!)).toBe(false)
+})
+
+it('activates the shipped product bundles during Host acceptance', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'prepared-runtime-product-'))
+  roots.push(root)
+  const fixture = runtimeFixture(root)
+  writeFileSync(join(root, 'desktop-distribution.json'), JSON.stringify({
+    schemaVersion: 1, welcome: 'workspace', bundles: ['fixture-architecture'],
+  }))
+  const descriptor = writeDesktopRuntime(root, fixture.release, fixture.sharedPackages.map(entry => entry.name))
+  const electron = join(root, 'electron')
+  const resources = join(root, 'runtime')
+  await smokePreparedRuntime(root, electron, resources, descriptor)
+  expect(smokeDesktopRuntime).toHaveBeenCalledWith(root, electron, descriptor, expect.any(Object), resources, ['fixture-architecture'])
 })

@@ -9,6 +9,7 @@ import yaml from 'js-yaml'
 import { pnpmCommand } from '../../../scripts/release/process.ts'
 import { prepareRuntimePatches, verifyRuntimePatches } from '../scripts/prepare-runtime-patches.ts'
 import type { DesktopRuntimePatch } from '../scripts/runtime-patch-policy.ts'
+import { ARCHITECTURE_RUNTIME_PATCHES } from '../scripts/architecture-distribution.ts'
 
 const roots: string[] = []
 const shared = { scope: 'shared', reason: 'Runtime fixture.' } as const
@@ -49,7 +50,7 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
   const settings = yaml.load(readFileSync(join(project, 'pnpm-workspace.yaml'), 'utf8')) as { overrides: Record<string, string> }
   expect(settings.overrides['@earendil-works/pi-ai']).toBeUndefined()
   expect(settings.overrides['@earendil-works/pi-ai@^1.3.0']).toBe('1.3.0')
-  expect(readFileSync(join(repository, 'pnpm-lock.yaml'))).toEqual(before)
+  expect(readFileSync(join(repository, 'pnpm-lock.yaml')).equals(before)).toBe(true)
   writeFileSync(join(project, 'pnpm-lock.yaml'), yaml.dump({
     patchedDependencies: Object.fromEntries(plan.patches.map(entry => [entry.spec, entry.hash])),
     packages: {
@@ -70,6 +71,18 @@ it('does not infer version overrides from selected patches', () => {
   })
   expect(readFileSync(join(source, 'pnpm-workspace.yaml'))).toEqual(before)
   expect(readFileSync(join(project, 'patches/desktop-0.patch'), 'utf8')).toBe(patch)
+})
+
+it('applies the shared ExcelJS patch when IFClite adds the parser to the architecture runtime', () => {
+  const { project } = fixture()
+  const plan = prepareRuntimePatches(project, resolve(import.meta.dirname, '../../..'), ARCHITECTURE_RUNTIME_PATCHES)
+  expect(plan.patches.find(entry => entry.spec === 'exceljs@4.4.0')).toBeDefined()
+  expect(plan.workspaceOnly).not.toContain('exceljs')
+  writeFileSync(join(project, 'pnpm-lock.yaml'), yaml.dump({
+    patchedDependencies: Object.fromEntries(plan.patches.map(entry => [entry.spec, entry.hash])),
+    packages: Object.fromEntries(plan.patches.map(entry => [entry.spec, {}])),
+  }))
+  expect(() => { verifyRuntimePatches(project, plan) }).not.toThrow()
 })
 
 it('supports an independent runtime patch for a package also patched in the workspace', () => {

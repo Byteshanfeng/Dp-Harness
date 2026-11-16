@@ -1,0 +1,75 @@
+---
+description: "建筑桌面分发版内置本地插件，无需官方账号登录即可进入项目工作区。"
+kind: "package-bundle"
+---
+
+# 建筑桌面分发版
+
+[English](README.md) | 中文
+
+## 概述
+
+本 bundle 随可选的建筑桌面分发版提供。新安装直接打开本地工作区，用户选择项目目录，并在设置中填写模型厂商 API Key。普通桌面版保留账号欢迎页。本机接口鉴权和工具审批继续启用。
+
+## 目录
+
+- [使用](#use-this-package)
+- [外部软件](#external-software)
+- [实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与待办](#known-limitations-and-deferred-work)
+
+<a id="use-this-package"></a>
+## 使用
+
+完成仓库构建后，在受支持的桌面启动命令前设置 `DSH_DESKTOP_DISTRIBUTION=architecture`。开发启动使用独立依赖项目，从仓库源码生成插件归档，并链接同一份 Host 包。安装包运行时包含这些依赖及自身的产品默认配置。
+
+```sh
+DSH_DESKTOP_DISTRIBUTION=architecture pnpm run start:desktop
+```
+
+分发版包含建筑预设、IFClite MCP、CAD、Blender 集成、生图、媒体处理、识图路由、上下文压缩和用量统计。凭据、用户 profile、模型反代配置和开发目录不会复制进安装包。首次默认值仅用于新建 profile，现有 profile 保留原先选择。
+
+点击“添加工作区”选择本地项目目录，新建会话后选择“建筑设计”。发送请求前，在设置中配置模型访问。输入文件、审批和成果目录见[建筑工作流](../dsh-architecture-bundle/README.zh.md)。
+
+<a id="external-software"></a>
+## 外部软件
+
+Node 和 Python 使用桌面端的主运行时，IFClite 和默认 CAD 内核通过包依赖提供。未设置 `DSH_DESKTOP_EXTERNAL_TOOLS_DIR` 时，建筑安装包会为 Mac Apple Silicon 自动准备固定版本的 Blender 和 FreeCAD。软件锁文件记录官方下载地址、SHA-256、版本和源码发行地址；准备流程保留软件许可文件并写入第三方说明。设置 `DSH_DESKTOP_EXTERNAL_TOOLS_DIR` 可使用独立准备的完整工具目录，其他目标平台必须显式提供该目录。开发启动未配置工具目录时，仍查找本机已安装的软件。
+
+该目录包含 `tools.json`、完整软件文件、依赖和许可说明。可执行文件路径相对此目录，使用正斜杠。仅接受 `blender`、`freecad` 和 `tesseract` 条目，各条目可以省略。平台和架构必须与安装包一致。
+
+```json
+{
+  "schemaVersion": 1,
+  "platform": "darwin",
+  "arch": "arm64",
+  "tools": { "blender": "Blender.app/Contents/MacOS/Blender" }
+}
+```
+
+软件资源纳入运行时完整性清单，并解包到 `app.asar.unpacked/dsh/external-tools`，供原生进程执行。启动时根据安装或搬迁后的位置解析路径，设置 `DSH_BLENDER_EXE`、`FREECAD_BIN`，并将可执行文件目录加入 PATH。文件缺失、平台不匹配或链接指向资源目录外会使校验失败。建筑安装包在应用组装前后分别运行 Blender 场景、GLB 导出和 CPU 渲染，以及 FreeCAD 原生文件和 STEP 导出；macOS 验收仅使用系统 PATH，并使用独立的软件配置目录。 准备流程安装编译后的 `sitecustomize` 初始化文件，并将源码保留在 `support/`；这些初始化禁止两套软件向只读资源写入字节码，同时保留 Blender 上游的库初始化逻辑。在初始化之前加载的编码模块和 site 辅助模块使用预编译的哈希缓存。初始化文件发生冲突时，准备流程会停止并要求检查。
+
+<a id="understand-the-implementation"></a>
+## 实现
+
+<details>
+<summary>实现细节</summary>
+
+bundle 补丁关闭官方账号界面、账号模型提供方和产品分析。`desktop-distribution.json` 指定工作区启动及初始 bundle 列表。Desktop Host 从运行时包清单解析插件，因此安装后的客户端不依赖仓库路径，也不需要在 profile 初始化时下载插件。已有账号凭据不会被删除。
+
+</details>
+
+<a id="model-experience"></a>
+## 模型体验
+
+本 bundle 不直接增加工具或提示词，各内置插件负责自身的模型可见行为。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与待办
+
+官方软件自动准备仅在 Mac Apple Silicon 上验收。其他平台需要提供完整软件资源并进行原生验收。模型 API Key 和用户项目不会打包。未签名本地包用于验收，客户发行包的签名和公证仍属于单独的发布操作。
+
+## 开发说明
+
+无。

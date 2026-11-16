@@ -11,6 +11,7 @@ export const name = 'dsh-architecture-bundle'
 export const inject = ['agents', 'tools']
 export const Config = z.object({
   root: z.string().required(),
+  inputSource: z.union(['architecture', 'session']).default('architecture'),
   toolSet: z.union(['core', 'review', 'all']).default('review'),
   maxInputBytes: z.number().min(1).default(1_073_741_824),
   maxDxfHeaderBytes: z.number().min(1024).default(1_048_576),
@@ -79,15 +80,17 @@ export function apply(ctx, config) {
       const sessionDirectory = join(root, 'sessions', createHash('sha256').update(agent.id).digest('hex'))
       await mkdir(sessionDirectory, { recursive: true })
       const allowedRoot = await realpath(root)
+      const allowedInputRoot = config.inputSource === 'session' ? await realpath(agent.session.header.cwd) : allowedRoot
+      if (!(await stat(allowedInputRoot)).isDirectory()) throw new Error('Architecture project input must be a directory')
       const actualSessionDirectory = await realpath(sessionDirectory)
       if (!within(allowedRoot, actualSessionDirectory)) throw new Error('Architecture Session directory escaped the configured workspace')
-      project = await registerProjectTools(agent.ctx, { ...config, root, allowedRoot, sessionDirectory: actualSessionDirectory })
+      project = await registerProjectTools(agent.ctx, { ...config, root, allowedRoot, allowedInputRoot, sessionDirectory: actualSessionDirectory })
       if (finished) { await cleanup(); return }
       const outputRoot = await realpath(project.outputs)
       releasePolicy = agent.ctx.on('tools/pre-execute', async (execution, next) => {
         const decision = await next()
         if (decision.kind !== 'allow' && decision.kind !== 'ask') return decision
-        if (execution.name === 'architecture_project_brief' || execution.name === 'architecture_generate_scheme' || execution.name === 'architecture_record_version') {
+        if (execution.name === 'architecture_project_brief' || execution.name === 'architecture_generate_scheme' || execution.name === 'architecture_record_version' || execution.name === 'architecture_review_version') {
           return decision.kind === 'ask' ? decision : { kind: 'ask', reason: 'Architectural deliverable requires designer approval.',
             displayReason: { en: 'Generate or record these architectural deliverables?', zh: '确认生成或记录这些建筑设计成果吗？' } }
         }

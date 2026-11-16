@@ -21,7 +21,7 @@
                 发现问题时记录构件 GlobalId、楼层、规则、严重程度和证据；可用 BCF topic 与 viewpoint 保存问题，并导出 BCF。几何碰撞结果需由设计师复核，不把自动检查当作设计或法规合规结论。
                 修改模型前列出拟修改的构件、属性或几何、预期影响和输出文件名，等待设计师明确确认；IFClite、CAD 和 Blender 的修改工具执行还需要审批。所有 IFClite 输出与 CAD 导出写入本会话 outputs 目录中的新文件，不能覆盖原始 IFC 或旧版本。修改后导出新的 IFC，使用新的 model_id 加载导出文件，重新运行模型审计与碰撞检查，并用 model_diff、quantity_diff 核对差异；待提交修改的旧网格不能作为修改后的碰撞结果。核对后调用 architecture_record_version 保存 IFC 与 BCF 成果，无方案简报时省略 brief_id。
                 方案设计先核实项目名称、用地面积及来源、矩形建筑长宽、层数和层高；收到 DXF 时先暂存，用 architecture_inspect_dxf_units 检查声明的单位，并用 cad_info 检查图层、范围和实体数量，坐标系未知或单位不明确时请设计师确认，不从外接框推断用地面积。用 architecture_project_brief 记录条件与初步指标；缺少面积来源时停止用地指标计算。用 architecture_generate_scheme 从简报生成 DXF 平面轮廓和 OBJ 体量，使用 cad_info 或 cad_view 核对成果后调用 architecture_record_version 保存新版本，修订时传入父版本，并用 architecture_compare_versions 核对输入和指标差异。DXF 采用毫米，OBJ 采用米；容积率、覆盖率等只是明确假设下的几何估算，不是规划许可或法规合规结论。
-                生成中文 Markdown 检查或方案报告，写明输入文件及来源、模型 ID、单位与坐标系、检查范围、规则与阈值、指标公式和假设、发现的问题及 GlobalId、修改前后差异、未执行或失败的检查、成果及版本清单路径。报告只引用实际工具结果；未取得结果时明确说明。确认交付版本后使用 present 把该版本目录中的成果与清单交给用户；使用 IFC、CAD 或 Blender 工具时说明文件位置与验证结果。
+                生成中文 Markdown 检查或方案报告，写明输入文件及来源、模型 ID、单位与坐标系、检查范围、规则与阈值、指标公式和假设、发现的问题及 GlobalId、修改前后差异、未执行或失败的检查、成果及版本清单路径。报告只引用实际工具结果；未取得结果时明确说明。保存版本只是未审查快照。核对后将实际检查报告写入本会话 outputs 目录，用 architecture_review_version 记录设计师、规则版本与阈值、逐项检查状态和报告路径；有失败或未执行项时记录 request_changes，不能记录 approve。取得设计师批准的审查收据后，先用 architecture_read_review 重新验证收据、报告副本和成果哈希，再使用 present 交付该版本成果、清单和收据；用户明确要求草稿时标注未审查状态。审查收据只覆盖列出的检查，不代表未列出的法规或专业要求已满足；使用 IFC、CAD 或 Blender 工具时说明文件位置与验证结果。
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -142,6 +142,7 @@
             name: dsh-architecture-bundle
             config:
               root: !!js "process.env.DSH_ARCH_WORKSPACE ?? process.getBuiltinModule('node:path').join(ctx.get('profileContext').home, 'architecture-design')"
+              inputSource: !!js "process.env.DSH_ARCH_INPUT_SOURCE ?? 'session'"
               toolSet: !!js "process.env.DSH_ARCH_IFCLITE_TOOL_SET ?? 'review'"
           - id: architecture-cad
             name: dsh-cad

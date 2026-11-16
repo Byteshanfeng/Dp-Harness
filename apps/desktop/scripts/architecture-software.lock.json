@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "targets": {
+    "mac-arm64": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "applications": [
+        {
+          "id": "blender",
+          "version": "4.5.16",
+          "url": "https://download.blender.org/release/Blender4.5/blender-4.5.16-macos-arm64.dmg",
+          "sha256": "c5cd40979f30033bc55ca84fccd00f2c1ddebb1d2f41618f220ef1f596d8b0f6",
+          "application": "Blender.app",
+          "executable": "Blender.app/Contents/MacOS/Blender",
+          "license": "GPL-3.0-or-later",
+          "source": "https://download.blender.org/source/blender-4.5.16.tar.xz"
+        },
+        {
+          "id": "freecad",
+          "version": "1.1.4",
+          "url": "https://github.com/FreeCAD/FreeCAD/releases/download/1.1.4/FreeCAD_1.1.4-macOS-arm64-py311.dmg",
+          "sha256": "071343b4abb70492b75c973f41eaf1d2528f9b9c7ea018d22a4f46ae14d27ac0",
+          "application": "FreeCAD.app",
+          "executable": "FreeCAD.app/Contents/Resources/bin/freecadcmd",
+          "license": "LGPL-2.1-or-later",
+          "source": "https://github.com/FreeCAD/FreeCAD/releases/tag/1.1.4"
+        }
+      ]
+    }
+  }
+}

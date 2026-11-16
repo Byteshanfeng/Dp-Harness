@@ -52,7 +52,8 @@ it.each(['changed', 'same-size', 'extra', 'missing'])('checks %s runtime bytes o
   if (operation === 'extra') writeFileSync(join(dsh, 'extra'), '')
   if (operation === 'missing') rmSync(join(dsh, 'package.json'))
   expect(readDesktopRuntime(dsh)).toEqual(before)
-  await expect(verifyDesktopRuntime(dsh, '1.0.0')).rejects.toThrow(/integrity/u)
+  const detail = operation === 'extra' ? 'added extra' : operation === 'missing' ? 'missing package.json' : 'changed package.json'
+  await expect(verifyDesktopRuntime(dsh, '1.0.0')).rejects.toThrow(`integrity verification failed: ${detail}`)
 })
 it('rejects filesystem links and incompatible targets', async () => {
   const dsh = join(fixture(), 'dsh')

@@ -1,4 +1,5 @@
 /** Build one release target with matching Electron and dsh architecture. */
+import { desktopProductName } from './desktop-product.mjs'
 
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,6 +25,9 @@ import { DESKTOP_BUILD_VERSION_ENV, resolveDesktopBuildVersion, validateDesktopB
 import { suggestDesktopBuildVersion } from './desktop-build-version-discovery.ts'
 import { desktopBuildCommitEnvironment, readDesktopBuildCommit, resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { requireDesktopToolchain } from './desktop-toolchain-preflight.ts'
+import { architectureDistributionSelected } from './architecture-distribution.ts'
+import { prepareArchitectureSoftware } from './prepare-architecture-software.ts'
+import { externalToolsEnvironment } from '../src/external-tools.ts'
 import { withMacOSNotarizationProxy } from './macos-notarization-proxy.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -441,6 +445,19 @@ export async function packageTarget(
     DSH_DESKTOP_TARGET_PLATFORM: target.platform,
     DSH_DESKTOP_TARGET_ARCH: target.arch,
   }
+  if (architectureDistributionSelected(targetEnv) && targetEnv.DSH_DESKTOP_EXTERNAL_TOOLS_DIR === undefined) {
+    targetEnv.DSH_DESKTOP_EXTERNAL_TOOLS_DIR = await packagingStep(run?.directory, 'architecture:software', () => prepareArchitectureSoftware({
+      target: target.name, output: join(buildPaths.root, 'architecture-software'), cache: buildPaths.downloads,
+    }))
+  }
+  if (architectureDistributionSelected(targetEnv)) {
+    const directory = targetEnv.DSH_DESKTOP_EXTERNAL_TOOLS_DIR
+    if (directory === undefined) throw new Error('Architecture packaging did not prepare an external tools directory')
+    const tools = externalToolsEnvironment(directory, {}, target)
+    if (tools.DSH_BLENDER_EXE === undefined || tools.FREECAD_BIN === undefined) {
+      throw new Error('Architecture packaging requires complete Blender and FreeCAD executable distributions')
+    }
+  }
   const downloadEnv = macOSDownloadEnvironment(targetEnv, mac?.downloadProxy)
   const electronBuilderEnv = desktopElectronBuilderEnvironment(downloadEnv, invocation.unsigned)
   if (target.platform === 'win32') {
@@ -545,13 +562,13 @@ export async function packageTarget(
   } else if (target.platform === 'darwin' && !invocation.unsigned && !invocation.skipNotarization) {
     await execute([...desktopElectronBuilderArguments(target, true), '--config.mac.notarize=false'], electronBuilderEnv)
     await execute(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts'], targetEnv)
-    const appPath = join(buildPaths.artifacts, target.arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
+    const appPath = join(buildPaths.artifacts, target.arch === 'arm64' ? 'mac-arm64' : 'mac', `${desktopProductName(environment)}.app`)
     await withMacOSNotarizationProxy(mac?.notarizationProxy,
       () => notarizeMacOS({ appPath, ...resolveMacOSNotarizationEnvironment(environment) }), undefined, undefined, proxyEvent)
   } else {
     if (target.platform === 'darwin' && invocation.skipNotarization && !invocation.directory) {
       await execute(desktopElectronBuilderArguments(target, true), electronBuilderEnv)
-      const appPath = join(artifactsRoot, target.arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
+      const appPath = join(artifactsRoot, target.arch === 'arm64' ? 'mac-arm64' : 'mac', `${desktopProductName(environment)}.app`)
       for (const format of ['dmg', 'zip'] as const) {
         await buildMacArtifact({ format, appPath, output: artifactsRoot })
       }
