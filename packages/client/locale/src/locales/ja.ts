@@ -36,7 +36,7 @@ export const ja = {
   'subtitle.expand': '{name} の説明を展開',
   'subtitle.collapse': '{name} の説明を折りたたむ',
   'back': '戻る',
-  'brand.localBuild': '图灵Harness',
+  'brand.localBuild': 'Turing Harness',
   'workspace.defaultName': 'デフォルトワークスペース',
   'unknown': '不明',
   'none': 'なし',

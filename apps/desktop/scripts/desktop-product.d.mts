@@ -1,6 +1,13 @@
 /**
- * Select the native name from the explicit distribution.
+ * Select the stable Electron data directory name and Windows executable name.
  * @param environment - Packaging environment.
- * @returns Native product and executable name.
+ * @returns Installation name for this distribution.
  */
-export function desktopProductName(environment?: NodeJS.ProcessEnv): 'DeepSeek Harness' | 'Turing Harness'
+export function desktopInstallationName(environment?: NodeJS.ProcessEnv): 'DeepSeek Harness' | 'Turing Harness'
+
+/**
+ * Resolve the branded application bundle name.
+ * @param environment - Packaging environment.
+ * @returns Native bundle name.
+ */
+export function desktopProductName(environment?: NodeJS.ProcessEnv): 'Turing Harness'

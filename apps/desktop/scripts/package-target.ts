@@ -2,7 +2,7 @@
 import { desktopProductName } from './desktop-product.mjs'
 
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { join, resolve } from 'node:path'
 import {
@@ -406,7 +406,7 @@ async function main(): Promise<void> {
   if (success && target.platform === 'darwin' && !invocation.directory && !invocation.prepareOnly) {
     const paths = desktopTargetBuildPaths(target.name, environment)
     const output = desktopArtifactOutput(paths, invocation)
-    const filename = `deepseek-harness-${buildVersion}-mac-${target.arch}${output.suffix}.dmg`
+    const filename = `Turing-Harness-${buildVersion}-mac-${target.arch}${output.suffix}.dmg`
     console.log(`DMG: ${join(output.directory, filename)}`)
   }
 }
@@ -453,6 +453,10 @@ export async function packageTarget(
   if (architectureDistributionSelected(targetEnv)) {
     const directory = targetEnv.DSH_DESKTOP_EXTERNAL_TOOLS_DIR
     if (directory === undefined) throw new Error('Architecture packaging did not prepare an external tools directory')
+    if (target.platform === 'darwin' && target.arch === 'arm64') {
+      const helper = join(REPOSITORY_ROOT, 'local-plugins/dsh-architecture-imaging/external-tools/darwin-arm64/turing-dwg')
+      accessSync(helper, constants.X_OK)
+    }
     const tools = externalToolsEnvironment(directory, {}, target)
     if (tools.DSH_BLENDER_EXE === undefined || tools.FREECAD_BIN === undefined) {
       throw new Error('Architecture packaging requires complete Blender and FreeCAD executable distributions')

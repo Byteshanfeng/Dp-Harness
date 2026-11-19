@@ -36,7 +36,7 @@ export const ru = {
   'subtitle.expand': 'Развернуть описание {name}',
   'subtitle.collapse': 'Свернуть описание {name}',
   'back': 'Назад',
-  'brand.localBuild': '图灵Harness',
+  'brand.localBuild': 'Turing Harness',
   'workspace.defaultName': 'Рабочая область по умолчанию',
   'unknown': 'Неизвестно',
   'none': 'Нет',

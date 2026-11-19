@@ -16,3 +16,8 @@ docs/persistence-changes/historical-formats/*.schema.json linguist-generated=tru
 
 # Unified patch blank context lines require their leading space.
 patches/*.patch whitespace=-blank-at-eol
+
+# Preserve embedded shader text, DXF linetype descriptions and the upstream notice.
+local-plugins/dsh-architecture-imaging/dist/client.js whitespace=-blank-at-eol,-space-before-tab
+snapshots/session/architecture-dwg/drawing.dxf whitespace=-blank-at-eol
+local-plugins/dsh-architecture-imaging/external-tools/darwin-arm64/DOTNET-THIRD-PARTY-NOTICES.txt whitespace=-blank-at-eof

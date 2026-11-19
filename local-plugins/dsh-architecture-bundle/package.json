@@ -1,6 +1,6 @@
 {
   "name": "dsh-architecture-bundle",
-  "version": "0.1.5",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "main": "./index.js",
@@ -31,6 +31,7 @@
     "@deepseek-ai/dsh-tools": "^0.2.2-rc.1",
     "@deepseek-ai/schemastery": "^3.19.0",
     "dsh-blender-plugin": "3.0.6",
-    "dsh-cad": "0.17.0"
+    "dsh-cad": "0.17.0",
+    "dsh-cad-plugin": "0.1.2"
   }
 }

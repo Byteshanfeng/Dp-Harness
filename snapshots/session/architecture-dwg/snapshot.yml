@@ -1,0 +1,10 @@
+version: 1
+scenario: architecture-dwg
+profile: headless
+composition: default
+recording: authored
+header:
+  class: architecture-dwg
+  pin: true
+workspace:
+  final: true

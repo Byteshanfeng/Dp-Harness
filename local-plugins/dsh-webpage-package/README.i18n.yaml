@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write local-plugins/dsh-webpage-package/README.md
+/:
+  en: b98b24f8b1169a6b
+  zh: 4b2f6107378d893a
+/webpage-packages:
+  en: df7209cc53996bf7
+  zh: 2de8d595cd6d1a29
+/webpage-packages/summary:
+  en: d54aacbc41c27d5d
+  zh: 9afce75b8cd22dcc
+/webpage-packages/table-of-contents:
+  en: d690ee94d78bcc85
+  zh: bae6a26382f24427
+/webpage-packages/use-the-panel:
+  en: c6871ce750498c65
+  zh: 4c2e982142ce5609
+/webpage-packages/execution-and-recovery:
+  en: 65bfddf9e1de6f1b
+  zh: 3518d420a16c1f7e
+/webpage-packages/configuration:
+  en: 9c6861ee03d45b19
+  zh: e7294d2060b688a5
+/webpage-packages/implementation:
+  en: 6884d2ef64ac345a
+  zh: 84a74ba998615726
+/webpage-packages/model-experience:
+  en: d1d95536eb99b19b
+  zh: fa6551f228288576
+/webpage-packages/known-limitations-and-deferred-work:
+  en: 217a90c2e02e838c
+  zh: 61cc37722920cc4a
+/webpage-packages/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

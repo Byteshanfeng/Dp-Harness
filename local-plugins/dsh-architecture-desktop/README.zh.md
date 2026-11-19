@@ -32,6 +32,8 @@ DSH_DESKTOP_DISTRIBUTION=architecture pnpm run start:desktop
 
 点击“添加工作区”选择本地项目目录，新建会话后选择“建筑设计”。发送请求前，在设置中配置模型访问。输入文件、审批和成果目录见[建筑工作流](../dsh-architecture-bundle/README.zh.md)。
 
+内置的 `webpage-zh-package` 技能使用当前对话模型翻译网页正文，将下载图片与离线 HTML、Markdown、ZIP 一起交付。可以输入“把这个网页翻译成中文，保留图片并打包到当前项目目录”。默认保存到项目下的 `网页资料包` 目录；指定保存位置时使用该位置。网页、图片及重定向仅使用 HTTP 或 HTTPS，ZIP 直接存储已压缩的图片并压缩文本条目。成功下载的插图保留在原文对应段落的位置。脚本使用桌面端内置 Python，抓取另需 PATH 中的 `curl`。批量操作与会话独立队列见右侧栏的[网页资料包](../dsh-webpage-package/README.zh.md)。独立批量控制台使用另一套队列。
+
 <a id="external-software"></a>
 ## 外部软件
 
@@ -56,14 +58,14 @@ Node 和 Python 使用桌面端的主运行时，IFClite 和默认 CAD 内核通
 <details>
 <summary>实现细节</summary>
 
-bundle 补丁关闭官方账号界面、账号模型提供方和产品分析。`desktop-distribution.json` 指定工作区启动及初始 bundle 列表。Desktop Host 从运行时包清单解析插件，因此安装后的客户端不依赖仓库路径，也不需要在 profile 初始化时下载插件。已有账号凭据不会被删除。
+bundle 补丁关闭官方账号界面、账号模型提供方和产品分析，并通过共用的文件系统技能提供方挂载随包网页技能。`desktop-distribution.json` 指定工作区启动及初始 bundle 列表。Desktop Host 从运行时包清单解析插件，因此安装后的客户端不依赖仓库路径，也不需要在 profile 初始化时下载插件。已有账号凭据不会被删除。
 
 </details>
 
 <a id="model-experience"></a>
 ## 模型体验
 
-本 bundle 不直接增加工具或提示词，各内置插件负责自身的模型可见行为。
+技能目录包含 `webpage-zh-package`。加载后会记录网页抓取、使用当前对话模型翻译和通过 `present` 交付的指令。Python 脚本和翻译参考按需读取，不需要另配翻译 API 凭据。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与待办

@@ -19,7 +19,8 @@ const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-unc
 // has no include, which vite-tsconfig-paths treats as match-all, so its paths
 // map applies to every test file. paths must win over package exports so built
 // lib/ never loads a second module-singleton copy.
-const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({ projects: ['./tsconfig.base.json'] })
+// Loose resolution also applies the source map to separately packed JavaScript bundles.
+const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({ projects: ['./tsconfig.base.json'], loose: true })
 
 const windowsUnsupportedPackages = process.platform === 'win32'
   ? [

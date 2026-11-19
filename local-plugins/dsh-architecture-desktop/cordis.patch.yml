@@ -7,3 +7,6 @@
   disabled: true
 - id: product-analytics
   disabled: true
+- insert:
+    - id: architecture-desktop-skills
+      name: dsh-architecture-desktop

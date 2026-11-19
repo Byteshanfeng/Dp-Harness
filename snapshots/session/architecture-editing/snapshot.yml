@@ -1,0 +1,10 @@
+version: 1
+scenario: architecture-editing
+profile: headless
+composition: default
+recording: authored
+header:
+  class: architecture-editing
+  pin: true
+workspace:
+  final: true

@@ -550,6 +550,10 @@ const workspaceSetups: Record<string, (cwd: string) => Promise<void>> = {
     await writeFile(join(cwd, 'tracked.txt'), 'DIRTY SOURCE\n')
     await writeFile(join(cwd, 'local.txt'), 'UNTRACKED SOURCE\n')
   },
+  async 'webpage-zh-skill'(cwd) {
+    await cp(join(repoRoot, 'local-plugins/dsh-architecture-desktop/skills/webpage-zh-package'),
+      join(cwd, '.dsh/skills/webpage-zh-package'), { recursive: true })
+  },
   async 'editing-cordis-skill'(cwd) {
     const target = join(cwd, '.dsh', 'skills', 'editing-cordis-compositions', 'SKILL.md')
     await mkdir(dirname(target), { recursive: true })

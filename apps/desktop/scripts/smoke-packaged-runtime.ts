@@ -1,5 +1,5 @@
 /** Validate the assembled application, including native Office conversion outside ASAR. */
-import { desktopProductName } from './desktop-product.mjs'
+import { desktopInstallationName, desktopProductName } from './desktop-product.mjs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { desktopArtifactOutput, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
@@ -16,7 +16,7 @@ const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skip
 const application = windows ? join(artifacts, 'win-unpacked')
   : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', `${desktopProductName()}.app`, 'Contents')
 const resources = join(application, windows ? 'resources' : 'Resources')
-const executable = windows ? join(application, `${desktopProductName()}.exe`) : join(application, 'MacOS', desktopProductName())
+const executable = windows ? join(application, `${desktopInstallationName()}.exe`) : join(application, 'MacOS', desktopProductName())
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
 if (windows && !values.unsigned) await verifyWindowsCode(application)

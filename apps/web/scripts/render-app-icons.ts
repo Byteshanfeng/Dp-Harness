@@ -2,11 +2,11 @@
  * 从图灵 Harness 的 Web 图标底图生成安装图标。
  *
  * 浏览器安装 Web 应用需要 192px 和 512px 位图；iOS 读取独立的
- * `apple-touch-icon`。网页 favicon 使用单独的字标，安装图标使用
+ * `apple-touch-icon`。网页 favicon 使用原子标志，安装图标使用
  * `apps/web/branding/turing-tile.svg` 的完整底色。生成时裁去外层阴影，
- * 遮罩版本还会把 T 字标缩进平台保证可见的区域。
+ * 遮罩版本还会把原子标志缩进平台保证可见的区域。
  *
- * 提交的 PNG 是输出；底图变化后运行
+ * favicon、底图和 PNG 由同一矢量资源生成；修改资源后运行
  * `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons` 重新生成。
  * @module render-app-icons
  */
@@ -18,6 +18,9 @@ import { assertNever } from '@deepseek-ai/dsh-util-values'
 
 /** Web 图灵品牌底图，包含 1024 单位的方形图标区域。 */
 export const TILE_SOURCE = fileURLToPath(new URL('../branding/turing-tile.svg', import.meta.url))
+
+/** Shared atom artwork used by the Client brand component. */
+const MARK_SOURCE = new URL('../../../packages/client/ui-brand-official/src/client/assets/turing-mark.svg', import.meta.url)
 
 /** Directory the generated PNGs are committed to. */
 export const ICON_OUTPUT_DIRECTORY = fileURLToPath(new URL('../public/', import.meta.url))
@@ -52,7 +55,7 @@ const SOURCE_ROOT = /^<svg[^>]*>/u
 /** The tile group's drop shadow; stripped because a launcher icon has no window around it. */
 const TILE_SHADOW_GROUP = '<g filter="url(#filter0_d_1637_371)">'
 
-/** 底图中的 T 字标识组；遮罩图标只缩放这一组。 */
+/** 底图中的原子标志组；遮罩图标只缩放这一组。 */
 const TILE_ARTWORK_GROUP = '<g filter="url(#filter1_ddi_1637_371)">'
 
 /** One committed install icon: the manifest or link member it serves and its edge in pixels. */
@@ -112,7 +115,7 @@ export function tileDocument(source: string): string {
 /**
  * Rewrite the tile source into a maskable icon. The tile keeps its own gradient
  * and extent, so the icon's border is the real tile rather than an extension;
- * 仅把 T 字标缩进平台保证可见的区域，底色保持完整。
+ * 仅把原子标志缩进平台保证可见的区域，底色保持完整。
  * @param source - 完整的 `turing-tile.svg` 文档。
  * @returns an SVG document whose artwork survives a circular mask whole.
  */
@@ -168,7 +171,32 @@ export async function renderAppIcons(source: string): Promise<readonly { variant
 }
 
 async function main(): Promise<void> {
-  const icons = await renderAppIcons(await readFile(TILE_SOURCE, 'utf8'))
+  const mark = await readFile(MARK_SOURCE, 'utf8')
+  const artwork = mark.replace(SOURCE_ROOT, '<svg x="120" y="112" width="864" height="864" viewBox="0 0 128 128">')
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" width="1104" height="1088" viewBox="0 0 1104 1088">
+  <defs>
+    <linearGradient id="tile" x1="552" y1="32" x2="552" y2="1056" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#eeeeef"/>
+      <stop offset="1" stop-color="#cbccce"/>
+    </linearGradient>
+    <filter id="filter0_d_1637_371" x="0" y="0" width="1104" height="1088" filterUnits="userSpaceOnUse">
+      <feDropShadow dy="16" stdDeviation="16" flood-color="#000" flood-opacity=".18"/>
+    </filter>
+    <filter id="filter1_ddi_1637_371" x="120" y="112" width="864" height="864" filterUnits="userSpaceOnUse">
+      <feDropShadow dy="4" stdDeviation="4" flood-color="#000" flood-opacity=".12"/>
+    </filter>
+  </defs>
+  <g filter="url(#filter0_d_1637_371)">
+    <rect x="40" y="32" width="1024" height="1024" fill="url(#tile)"/>
+  </g>
+  <g filter="url(#filter1_ddi_1637_371)">
+    ${artwork.trim()}
+  </g>
+</svg>
+`
+  await writeFile(TILE_SOURCE, source)
+  await Promise.all(['favicon.svg', 'favicon-dark.svg'].map(file => writeFile(resolve(ICON_OUTPUT_DIRECTORY, file), mark)))
+  const icons = await renderAppIcons(source)
   await Promise.all(icons.map(async ({ variant, png }) => {
     await writeFile(resolve(ICON_OUTPUT_DIRECTORY, variant.file), png)
   }))

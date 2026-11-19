@@ -9,6 +9,8 @@ kind: "package-bundle"
 
 ## 概述
 
+建筑模式同时挂载 roymina/dsh-cad 的 DWG/DXF 只读工具，工具名为 dwg_inspect、dwg_extract、dwg_export。输入限定在当前项目目录及本会话目录，SVG、PNG、DXF 和提取报告写入当前会话 outputs，已存在文件不会覆盖。工具使用独立 Worker 解析，不要求安装 AutoCAD；复杂对象与缺失字体可能产生读取或预览警告。普通模式不会挂载这些工具。配置项 maxDwgFileSizeMB、maxDwgEntities、maxDwgExtractItems、maxDwgImageDimension 和 dwgTimeoutMs 分别控制输入大小、实体与提取数量、预览尺寸和解析超时。
+
 这个 bundle 在 Web profile 中增加「建筑设计」模式，并让「标准模式」继续作为默认模式。IFClite MCP、CAD 和 Blender 工具只注册到建筑模式；CAD 和 Blender 的浏览器组件仍由各自的已安装 bundle 提供。现有会话保留原来的模式，新建会话时选择「建筑设计」。
 
 ## 安装

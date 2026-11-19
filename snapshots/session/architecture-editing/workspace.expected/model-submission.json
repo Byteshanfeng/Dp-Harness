@@ -1,0 +1,74 @@
+{
+  "objects": [
+    {
+      "name": "Floor",
+      "primitive": "box",
+      "position": [
+        0,
+        0,
+        0.1
+      ],
+      "size": [
+        12,
+        8,
+        0.2
+      ],
+      "color": [
+        0.6,
+        0.6,
+        0.7
+      ],
+      "rotation": 0
+    },
+    {
+      "name": "North wall",
+      "primitive": "box",
+      "position": [
+        0,
+        3.9,
+        1.5
+      ],
+      "size": [
+        12,
+        0.2,
+        3
+      ],
+      "color": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "rotation": 0
+    },
+    {
+      "name": "Roof",
+      "primitive": "box",
+      "position": [
+        0,
+        0,
+        3.1
+      ],
+      "size": [
+        12,
+        8,
+        0.2
+      ],
+      "color": [
+        0.4,
+        0.1,
+        0.07
+      ],
+      "rotation": 0,
+      "material": "tile"
+    }
+  ],
+  "requested": {
+    "length": 12,
+    "width": 8,
+    "storeys": 1,
+    "storeyHeight": 3
+  },
+  "assumptions": "Only roof material changes; source parts are retained.",
+  "photoInputs": [],
+  "source": "chat-model-blender"
+}

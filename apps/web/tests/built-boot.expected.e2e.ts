@@ -63,10 +63,10 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   const tree = await screen.findByRole('tree', { name: 'Sessions' }, { timeout: 10_000 })
   if (clientBuildValue('DSH_CLIENT_BUILD_PROFILE') === 'official') {
     expect(document.querySelector('svg[viewBox="26 0 156 24"]')).not.toBeNull()
-    expect(screen.queryByText('图灵Harness')).toBeNull()
+    expect(screen.queryByText('Turing Harness')).toBeNull()
   } else {
-    expect(document.querySelector('svg[viewBox="0 0 48 48"]')).not.toBeNull()
-    screen.getByText('图灵Harness')
+    const brand = screen.getByText('Turing Harness').closest('[aria-hidden="true"]')
+    expect(brand?.querySelector('img[alt=""]')?.getAttribute('src')).toMatch(/turing-mark|^data:image\/svg\+xml/u)
     expect(document.querySelector('[data-copy-version]')).toBeNull()
   }
   // The compact layout dropped group session counts; the fixture workspace

@@ -5,7 +5,7 @@ import { join, relative, resolve } from 'node:path'
 import yaml from 'js-yaml'
 import { DESKTOP_DISTRIBUTION_FILE, type DesktopDistribution } from '../src/distribution.ts'
 import { DESKTOP_RUNTIME_PATCHES, type DesktopRuntimePatch } from './runtime-patch-policy.ts'
-import { desktopProductName } from './desktop-product.mjs'
+import { desktopInstallationName } from './desktop-product.mjs'
 
 /** IFClite flow nodes load the workspace's patched ExcelJS parser on the Host. */
 export const ARCHITECTURE_RUNTIME_PATCHES: Readonly<Record<string, DesktopRuntimePatch>> = {
@@ -15,10 +15,10 @@ export const ARCHITECTURE_RUNTIME_PATCHES: Readonly<Record<string, DesktopRuntim
 
 const SOURCES = [
   'vendor/external/ifclite-mcp', 'local-plugins/dsh-tool-openai-image',
-  'vendor/external/dsh-cad', 'vendor/external/dsh-blender-plugin',
-  'local-plugins/dsh-architecture-bundle', 'vendor/external/dsh-media-desk',
-  'vendor/external/billion-context', 'vendor/external/dsh-cost-meter',
-  'vendor/external/dsh-vision-router', 'local-plugins/dsh-architecture-desktop',
+  'vendor/external/dsh-cad', 'vendor/external/dsh-dwg-tools', 'vendor/external/dsh-blender-plugin',
+  'local-plugins/dsh-architecture-bundle', 'local-plugins/dsh-architecture-imaging', 'vendor/external/dsh-media-desk',
+  'vendor/external/billion-context',
+  'vendor/external/dsh-vision-router', 'local-plugins/dsh-architecture-desktop', 'local-plugins/dsh-webpage-package',
 ] as const
 
 /** Resolve an explicit product choice; typos must not silently create an ordinary installer.
@@ -26,7 +26,8 @@ const SOURCES = [
  * @returns Whether to stage the architecture distribution.
  */
 export function architectureDistributionSelected(environment: NodeJS.ProcessEnv): boolean {
-  return desktopProductName(environment) === 'Turing Harness'
+  desktopInstallationName(environment)
+  return environment.DSH_DESKTOP_DISTRIBUTION === 'architecture'
 }
 
 /** Pack local source copies and add their exact archives to an independent install project.

@@ -57,6 +57,8 @@ test('real Cordis scopes give two architecture agents independent IFC tools and 
       const names = new Set(ctx.tools.schemas(agent).map(tool => tool.name))
       assert(names.has('mcp__ifclite__model_load'), [...names].join(', '))
       assert(names.has('architecture_project_brief'))
+      for(const name of ['dwg_inspect','dwg_extract','dwg_export'])assert(names.has(name))
+      assert(!ctx.tools.schemas().some(tool=>tool.name==='dwg_inspect'))
       const decision = await ctx.waterfall(scopeTarget(ctx.tools, agent), 'tools/pre-execute',
         { name: 'mcp__ifclite__entity_set_property', arguments: {} }, async () => ({ kind: 'allow' }))
       assert.equal(decision.kind, 'ask')
@@ -95,6 +97,8 @@ test('real Cordis scopes give two architecture agents independent IFC tools and 
     assert.match(JSON.stringify(reviewDenied.results[0].result), /requires designer approval/)
     await scopes[0].dispose()
     assert(!ctx.tools.schemas(agents[0]).some(tool => tool.name === 'mcp__ifclite__model_load'))
+    assert(!ctx.tools.schemas(agents[0]).some(tool=>tool.name==='dwg_inspect'))
+    assert(ctx.tools.schemas(agents[1]).some(tool=>tool.name==='dwg_inspect'))
     assert(ctx.tools.schemas(agents[1]).some(tool => tool.name === 'mcp__ifclite__model_load'))
   } finally {
     await Promise.all(scopes.map(scope => scope.dispose()))

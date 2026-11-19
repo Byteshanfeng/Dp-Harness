@@ -1,6 +1,6 @@
-DeepSeek Harness
-DeepSeek Harness
-Welcome to DeepSeek Harness
+Turing Harness
+Turing Harness
+Welcome to Turing Harness
 Build potential. Explore intelligence.
 Sign in
 Add API Key

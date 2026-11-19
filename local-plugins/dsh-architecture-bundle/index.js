@@ -3,7 +3,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import z from '@deepseek-ai/schemastery'
-import { mcpClient } from './host-modules.mjs'
+import { mcpClient, dwgTools } from './host-modules.mjs'
 import { registerProjectTools } from './project.mjs'
 
 /** Local plugin that aligns Blender's backend work directory with the Architecture preset. */
@@ -15,6 +15,11 @@ export const Config = z.object({
   toolSet: z.union(['core', 'review', 'all']).default('review'),
   maxInputBytes: z.number().min(1).default(1_073_741_824),
   maxDxfHeaderBytes: z.number().min(1024).default(1_048_576),
+  maxDwgFileSizeMB: z.number().min(1).default(64),
+  maxDwgEntities: z.number().min(1).default(500000),
+  maxDwgExtractItems: z.number().min(1).default(500),
+  maxDwgImageDimension: z.number().min(1).default(8192),
+  dwgTimeoutMs: z.number().min(1).default(30000),
   startupTimeoutMs: z.number().min(1).default(60_000),
 })
 
@@ -56,6 +61,7 @@ export function apply(ctx, config) {
   const active = new Set()
   ctx.on('agent/created', async ({ agent }) => {
     let project
+    let dwgFiber
     let mcpFiber
     let releasePolicy
     let finished = false
@@ -69,6 +75,9 @@ export function apply(ctx, config) {
       const registeredProject = project
       project = undefined
       try { registeredProject?.dispose() } catch (error) { failures.push(error) }
+      const dwg = dwgFiber
+      dwgFiber = undefined
+      try { await dwg?.dispose() } catch (error) { failures.push(error) }
       const fiber = mcpFiber
       mcpFiber = undefined
       try { await fiber?.dispose() } catch (error) { failures.push(error) }
@@ -87,6 +96,16 @@ export function apply(ctx, config) {
       project = await registerProjectTools(agent.ctx, { ...config, root, allowedRoot, allowedInputRoot, sessionDirectory: actualSessionDirectory })
       if (finished) { await cleanup(); return }
       const outputRoot = await realpath(project.outputs)
+      dwgFiber = await agent.ctx.plugin(dwgTools, {
+        outputDir: outputRoot,
+        allowedInputRoots: [allowedInputRoot, actualSessionDirectory],
+        maxFileSizeMB: config.maxDwgFileSizeMB,
+        maxEntities: config.maxDwgEntities,
+        maxExtractItems: config.maxDwgExtractItems,
+        maxImageDimension: config.maxDwgImageDimension,
+        maxWorkerTimeMs: config.dwgTimeoutMs,
+      })
+      if (finished) { await cleanup(); return }
       releasePolicy = agent.ctx.on('tools/pre-execute', async (execution, next) => {
         const decision = await next()
         if (decision.kind !== 'allow' && decision.kind !== 'ask') return decision

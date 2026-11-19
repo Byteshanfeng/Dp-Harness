@@ -44,17 +44,23 @@ describe('installer preparation preserves application dependencies', () => {
     try {
       const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
       const config = createElectronBuilderConfig(env, platform, 'x64')
+      expect(config.extraMetadata.productName).toBe('DeepSeek Harness')
+      expect(config.win.executableName).toBe('DeepSeek Harness')
+      const architecture = createElectronBuilderConfig({ ...env, DSH_DESKTOP_DISTRIBUTION: 'architecture' }, platform, 'x64')
+      expect(architecture.extraMetadata.productName).toBe('Turing Harness')
+      expect(architecture.win.executableName).toBe('Turing Harness')
       const metadataPackager = new Packager({ projectDir: tmpdir() })
       const metadata: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
       Object.defineProperties(metadataPackager, {
         config: { value: config },
         metadata: { value: metadata },
       })
-      const appInfo = new AppInfo(metadataPackager, undefined)
+      const appInfo = new AppInfo(metadataPackager, undefined, platform === 'win32' ? { executableName: config.win.executableName } : undefined)
+      expect(appInfo.productFilename).toBe(platform === 'win32' ? 'DeepSeek Harness' : 'Turing Harness')
       expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
-      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} DeepSeek Harness`)
+      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} Turing Harness`)
       if (platform === 'win32') {
-        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('DeepSeek Harness')
+        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('Turing Harness')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
       }
       const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')
@@ -99,7 +105,7 @@ describe('installer preparation preserves application dependencies', () => {
       DSH_DESKTOP_TARGET_ARCH: 'x64',
       DSH_DESKTOP_UNSIGNED: '1',
     }, 'win32', 'x64')
-    expect(config.artifactName).toBe('deepseek-harness-${version}-${os}-${arch}-unsigned.${ext}')
+    expect(config.artifactName).toBe('Turing-Harness-${version}-${os}-${arch}-unsigned.${ext}')
   })
 
   it('packages every preload entry point the shell loads', async () => {

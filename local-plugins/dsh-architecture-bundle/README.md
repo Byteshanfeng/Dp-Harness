@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+The Architecture preset mounts the read-only DWG/DXF tools from roymina/dsh-cad as dwg_inspect, dwg_extract and dwg_export. Inputs are restricted to the selected project and the current Session directory. SVG, PNG, DXF and extraction reports go to that Session’s outputs without overwriting existing files. Parsing runs in isolated Workers and does not require AutoCAD. Complex entities and unavailable fonts can produce parsing or preview warnings. Standard mode does not mount these tools. Configure maxDwgFileSizeMB, maxDwgEntities, maxDwgExtractItems, maxDwgImageDimension and dwgTimeoutMs to bound input size, entity and extraction counts, preview dimensions and parsing time.
+
 This bundle adds an Architecture preset to the Web profile while keeping Standard as the default. IFClite MCP, CAD, and Blender tools register only in Architecture; the CAD and Blender browser modules still come from their selected bundles. Existing sessions retain their preset. Select Architecture when creating a new session.
 
 ## Install

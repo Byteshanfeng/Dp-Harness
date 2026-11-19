@@ -32,6 +32,8 @@ The distribution includes the architecture preset, IFClite MCP, CAD, Blender int
 
 Choose Add workspace, select a local project directory, create a session and select Architecture. Configure model access in Settings before sending a request. See the [architecture workflow](../dsh-architecture-bundle/README.md) for supported inputs, approvals and output directories.
 
+The bundled `webpage-zh-package` skill translates webpage text with the current conversation model and preserves downloaded images in offline HTML, Markdown and ZIP deliverables. Ask “Translate this webpage into Chinese and package its images in my project.” The default output is the project’s `网页资料包` directory; an explicit destination takes precedence. Pages, images and redirects use HTTP or HTTPS. ZIP archives store already-compressed images directly and compress text entries. Each downloaded illustration keeps its position relative to surrounding paragraphs. Scripts use Desktop’s bundled Python; `curl` must be on PATH. For batch controls and per-conversation queues, open [Webpage packages](../dsh-webpage-package/README.md) in the right sidebar. The standalone batch console has a separate queue.
+
 <a id="external-software"></a>
 ## External software
 
@@ -56,14 +58,14 @@ Resources enter the runtime integrity inventory and are unpacked into `app.asar.
 <details>
 <summary>Implementation details</summary>
 
-The bundle patch disables official account UI, the account model provider and product analytics. `desktop-distribution.json` selects workspace startup and the initial bundle list. The Desktop Host resolves plugins from the runtime package manifest, so installed clients do not depend on repository paths or profile-time downloads. Existing account credentials are not deleted.
+The bundle patch disables official account UI, the account model provider and product analytics, and mounts the packaged webpage skill through the shared filesystem skill provider. `desktop-distribution.json` selects workspace startup and the initial bundle list. The Desktop Host resolves plugins from the runtime package manifest, so installed clients do not depend on repository paths or profile-time downloads. Existing account credentials are not deleted.
 
 </details>
 
 <a id="model-experience"></a>
 ## Model Experience
 
-This bundle adds no tools or prompts. Each included plugin owns its model-visible behavior.
+The skill catalog includes `webpage-zh-package`. Loading it records instructions for webpage extraction, translation with the current conversation model, and delivery through `present`. Python scripts and translation references load only when needed; no separate translation API credential is required.
 
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work

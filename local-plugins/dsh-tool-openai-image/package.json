@@ -1,6 +1,6 @@
 {
   "name": "dsh-tool-openai-image",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenAI-compatible image generation tool for DeepSeek Harness",
   "type": "module",
   "license": "MIT",
@@ -24,14 +24,16 @@
   "exports": {
     ".": "./index.js",
     "./core": "./core.mjs",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./provider": "./provider.mjs"
   },
   "files": [
     "README.md",
     "index.js",
     "core.mjs",
     "cordis.patch.yml",
-    "LICENSE"
+    "LICENSE",
+    "provider.mjs"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs"

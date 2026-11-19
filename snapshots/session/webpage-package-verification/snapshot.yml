@@ -1,0 +1,8 @@
+version: 1
+scenario: webpage-package-verification
+profile: headless
+composition: default
+recording: authored
+header:
+  class: webpage-package-verification
+  pin: true
