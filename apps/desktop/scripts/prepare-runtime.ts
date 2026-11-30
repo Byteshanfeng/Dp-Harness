@@ -23,8 +23,16 @@ type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
 async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
   const require = createRequire(import.meta.url)
   const { version } = require('electron/package.json') as { version: string }
+  const filename = `electron-v${version}-${platform}-${arch}.zip`
+  const checksums: unknown = require('electron/checksums.json')
+  const checksum: unknown = checksums !== null && typeof checksums === 'object' && filename in checksums
+    ? Reflect.get(checksums, filename) : undefined
+  if (typeof checksum !== 'string' || !/^[a-f0-9]{64}$/u.test(checksum)) {
+    throw new Error(`desktop runtime: the installed Electron package has no valid checksum for ${filename}`)
+  }
   const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
-    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
+    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads,
+      checksums: { [filename]: checksum } }))
   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
   const executable = join(BUILD_PATHS.electron, platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron')

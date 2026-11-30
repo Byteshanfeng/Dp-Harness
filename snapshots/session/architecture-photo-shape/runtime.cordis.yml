@@ -1,0 +1,13 @@
+- insert:
+    - id: architecture-modeling-fixture
+      name: ../../../snapshots/session/architecture-modeling/modeling-fixture.mjs
+      config:
+        planShape: reference
+- id: llm-replay
+  config:
+    providers:
+      - id: deepseek-official
+        name: DeepSeek
+        models:
+          - id: deepseek-v4-flash
+            inputModalities: [text, image]

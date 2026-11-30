@@ -12,3 +12,5 @@ const fromHost = specifier => import(pathToFileURL(hostRequire.resolve(specifier
 
 export const mcpClient = await fromHost('@deepseek-ai/dsh-mcp-client')
 export const { defineTool } = await fromHost('@deepseek-ai/dsh-tools')
+
+export const dwgTools = await import('dsh-cad-plugin')

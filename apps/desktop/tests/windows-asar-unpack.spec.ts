@@ -125,6 +125,45 @@ async function packageFixture(input: Awaited<ReturnType<typeof fixture>>) {
   }).pack([{ src: mapping.from, destination: join(destination, 'dsh'), files, metadata }])
 }
 
+it('unpacks complete external applications including their manifests and Python initialization', async () => {
+  const input = await fixture(true)
+  input.config.asarUnpack = [...unsignedWindowsConfig('com.example.external-tools', input.source).asarUnpack]
+  const files = ['tools.json', 'support/freecad-sitecustomize.py',
+    'FreeCAD.app/Contents/Resources/lib/python3.11/site-packages/sitecustomize.pyc',
+    'Blender.app/Contents/Resources/scripts/startup.py']
+  for (const name of files) {
+    const path = join(input.source, 'external-tools', name)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, name)
+  }
+  await packageFixture(input)
+  const archive = await readAsar(join(input.resources, 'app.asar'))
+  for (const name of files) {
+    const path = join('dsh', 'external-tools', name)
+    expect(archive.getFile(path, false).unpacked).toBe(true)
+    expect(await readFile(join(input.resources, 'app.asar.unpacked', path), 'utf8')).toBe(name)
+  }
+})
+
+it('keeps bundled webpage skill scripts and resources accessible to Python', async () => {
+  const input = await fixture(true)
+  input.config.asarUnpack = [...unsignedWindowsConfig('com.example.webpage-skills', input.source).asarUnpack]
+  const directory = 'node_modules/dsh-architecture-desktop/skills/webpage-zh-package'
+  const files = ['SKILL.md', 'scripts/scrape_page.py', 'scripts/build_package.py', 'assets/style.css', 'references/translation-schema.md']
+  for (const name of files) {
+    const path = join(input.source, directory, name)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, name)
+  }
+  await packageFixture(input)
+  const archive = await readAsar(join(input.resources, 'app.asar'))
+  for (const name of files) {
+    const path = join('dsh', directory, name)
+    expect(archive.getFile(path, false).unpacked).toBe(true)
+    expect(await readFile(join(input.resources, 'app.asar.unpacked', path), 'utf8')).toBe(name)
+  }
+})
+
 it('includes the diagnostic worker in the archive selected by the shipping file rules', async () => {
   const root = await mkdtemp(join(tmpdir(), 'diagnostic-worker-asar-'))
   roots.push(root)

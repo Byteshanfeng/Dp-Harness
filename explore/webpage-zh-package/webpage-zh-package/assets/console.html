@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网页图文中文打包 · 控制台</title>
+<style>
+:root{--bg:#f7f5f2;--card:#fff;--ink:#23201d;--muted:#77716a;--line:#e6e1da;
+  --accent:#9a6543;--soft:#f2e9e1;--ok:#3f7d58;--err:#b3453c;--run:#9a6543}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;line-height:1.7}
+.wrap{max-width:1000px;margin:0 auto;padding:28px 22px 70px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+h1{font-size:25px;margin:0;font-weight:650}
+.dot{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.dot i{width:8px;height:8px;border-radius:50%;background:#ccc;display:inline-block}
+.dot.on i{background:var(--ok)}.dot.off i{background:var(--err)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:18px}
+.card h2{font-size:16px;margin:0 0 14px;font-weight:650;display:flex;align-items:center;gap:9px}
+.step{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--soft);color:var(--accent);align-items:center;justify-content:center;font-size:12px;font-weight:700}
+label{font-size:13px;color:var(--muted);display:block;margin:0 0 6px}
+textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:9px;padding:11px 13px;font-size:14px;font-family:inherit;color:var(--ink);background:#fdfcfa;outline:none}
+textarea{min-height:104px;resize:vertical;line-height:1.6}
+textarea:focus,input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(154,101,67,.10)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font-family:inherit;font-size:13.5px;border-radius:9px;padding:9px 16px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover{opacity:.9;color:#fff}
+button.ghost{padding:7px 11px;font-size:12.5px;color:var(--muted)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.hint{font-size:12.5px;color:var(--muted);margin-top:8px}
+.status-line{font-size:12.5px;margin-top:8px;min-height:19px}
+.good{color:var(--ok)}.bad{color:var(--err)}
+pre.instruction{white-space:pre-wrap;word-break:break-word;background:#fbf8f4;border:1px solid var(--line);border-radius:9px;padding:14px;font-size:12.5px;line-height:1.7;max-height:190px;overflow:auto;margin:0 0 12px;font-family:inherit;color:#4a423b}
+.task{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px;margin-bottom:11px}
+.task .top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.url{font-size:13.5px;word-break:break-all;font-weight:550;flex:1}
+.meta{font-size:12px;color:var(--muted);margin-top:3px;word-break:break-all}
+.badge{font-size:11.5px;padding:3px 9px;border-radius:20px;white-space:nowrap;background:#f0eeeb;color:#6b655e}
+.badge.running{background:var(--soft);color:var(--run)}
+.badge.done{background:#e8f2eb;color:var(--ok)}
+.badge.error{background:#fbecea;color:var(--err)}
+.bar{height:7px;background:#eee9e3;border-radius:6px;overflow:hidden;margin:12px 0 7px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:6px;transition:width .4s}
+.bar.done i{background:var(--ok)}.bar.error i{background:var(--err)}
+.stage-line{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+.note{font-size:12.5px;color:#6b5544;margin-top:7px}
+.result{font-size:12.5px;margin-top:9px;word-break:break-all;background:#fbf8f4;border-radius:8px;padding:9px 11px}
+.result a{color:var(--accent);text-decoration:none}
+.foot{font-size:12.5px;color:var(--muted);line-height:1.9;margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
+.toast{position:fixed;right:22px;bottom:22px;background:#2f2b27;color:#fff;padding:11px 17px;border-radius:9px;font-size:13px;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none}
+.toast.show{opacity:1;transform:none}
+details{margin-top:8px;font-size:12px;color:var(--muted)}
+summary{cursor:pointer}
+details div{background:#fbf8f4;border-radius:8px;padding:9px 11px;margin-top:6px;max-height:150px;overflow:auto}
+.empty{text-align:center;color:var(--muted);font-size:13.5px;padding:26px 0}
+@media(max-width:640px){.wrap{padding:18px 12px 50px}.card{padding:18px 16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>网页图文中文打包 · 控制台</h1>
+  <div class="dot" id="dot"><i></i><span id="dotText">正在连接…</span></div>
+</header>
+
+<div class="card">
+  <h2><span class="step">1</span> 导入链接</h2>
+  <label>一行一个网址，可粘贴多个；也可从 txt / csv 文件导入</label>
+  <textarea id="urls" placeholder="https://example.com/article-1&#10;https://example.com/article-2"></textarea>
+  <div class="row">
+    <input type="file" id="file" accept=".txt,.csv,text/plain,text/csv" style="display:none">
+    <button class="ghost" onclick="document.getElementById('file').click()">从文件导入</button>
+    <button class="ghost" onclick="document.getElementById('urls').value=''">清空输入框</button>
+    <span class="hint" id="urlCount">0 个链接</span>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span class="step">2</span> 选择成果保存位置</h2>
+  <label>每个任务会在该目录下生成自己的文件夹和 zip 压缩包</label>
+  <input type="text" id="dest" value="~/Desktop">
+  <div class="row">
+    <button class="ghost" data-dir="~/Desktop">桌面</button>
+    <button class="ghost" data-dir="~/Downloads">下载</button>
+    <button class="ghost" data-dir="~/Documents">文稿</button>
+    <button class="ghost" id="openDest">在访达中打开</button>
+  </div>
+  <div class="status-line" id="dirStatus"></div>
+  <div class="row">
+    <label style="margin:0;min-width:96px">名称（可选）</label>
+    <input type="text" id="name" placeholder="留空则自动用页面标题命名" style="flex:1;min-width:200px">
+  </div>
+  <div class="row">
+    <button class="primary" id="addBtn">加入任务队列</button>
+    <span class="hint">重复且未完成的任务会自动跳过</span>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span class="step">3</span> 交给 WorkBuddy 执行</h2>
+  <p class="hint" style="margin-top:0">翻译由 WorkBuddy 对话内的 AI 完成。复制下面这句指令粘贴到对话里发送即可，控制台会自动显示进度。</p>
+  <pre class="instruction" id="instruction">正在读取任务队列…</pre>
+  <div class="row">
+    <button class="primary" id="copyBtn">复制指令到剪贴板</button>
+    <button id="refreshBtn">刷新指令</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span class="step">4</span> 执行进度 <span class="hint" style="margin-left:auto;font-weight:400" id="summary"></span></h2>
+  <div id="tasks"><div class="empty">还没有任务。先在上面导入链接并加入队列。</div></div>
+  <div class="row" style="margin-top:14px">
+    <button class="ghost" id="clearBtn">清理已完成 / 失败记录</button>
+    <span class="hint">只清控制台里的记录，不会删除任何已生成的成果文件</span>
+  </div>
+</div>
+
+<div class="foot">
+  控制台只监听 127.0.0.1，不对外网开放。保持启动时的终端窗口开启，关闭窗口即停止服务。<br>
+  任务数据：<span id="dataFile">~/.workbuddy/webpage-zh-console/tasks.json</span>　·　技能位置：~/.workbuddy/skills/webpage-zh-package/
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastTimer;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 2200);
+}
+async function api(path, opts){
+  const r = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts));
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+function parseUrls(){
+  return $('#urls').value.split(/[\s,;]+/).map(s=>s.trim()).filter(s=>s && !s.startsWith('#'));
+}
+function updateCount(){ $('#urlCount').textContent = parseUrls().length + ' 个链接'; }
+
+$('#urls').addEventListener('input', updateCount);
+$('#file').addEventListener('change', e => {
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const cur = $('#urls').value.trim();
+    $('#urls').value = (cur ? cur + '\n' : '') + String(r.result).trim();
+    updateCount(); toast('已导入 ' + f.name);
+  };
+  r.readAsText(f); e.target.value = '';
+});
+
+document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => {
+  $('#dest').value = b.dataset.dir; checkDir();
+}));
+let dirTimer;
+$('#dest').addEventListener('input', () => { clearTimeout(dirTimer); dirTimer = setTimeout(checkDir, 350); });
+async function checkDir(){
+  try{
+    const r = await api('/api/check-dir', {method:'POST', body:JSON.stringify({path:$('#dest').value})});
+    const e = $('#dirStatus');
+    if(r.exists && r.writable){ e.className='status-line good'; e.textContent='✓ 目录存在且可写：' + r.path; }
+    else if(r.exists){ e.className='status-line bad'; e.textContent='⚠ 目录存在但不可写：' + r.path; }
+    else { e.className='status-line bad'; e.textContent='⚠ 目录不存在，任务执行前请先创建：' + (r.path || '无效路径'); }
+  }catch(err){ $('#dirStatus').textContent = '无法校验目录'; }
+}
+$('#openDest').addEventListener('click', async () => {
+  try{ const r = await api('/api/open',{method:'POST',body:JSON.stringify({path:$('#dest').value})});
+       if(r.error) toast(r.error); }catch(e){ toast('打开失败'); }
+});
+
+$('#addBtn').addEventListener('click', async () => {
+  const urls = parseUrls();
+  if(!urls.length){ toast('请先粘贴至少一个网址'); return; }
+  try{
+    const r = await api('/api/tasks',{method:'POST',body:JSON.stringify({
+      urls, dest:$('#dest').value, name:$('#name').value})});
+    const added = (r.added||[]).filter(x=>!x.duplicate).length;
+    const dup = (r.added||[]).length - added;
+    toast(added ? '已加入 ' + added + ' 个任务' + (dup ? '，跳过 ' + dup + ' 个重复' : '') : '任务已存在，未重复加入');
+    if(added) $('#urls').value = '';
+    updateCount(); $('#instruction').textContent = r.instruction || '';
+    await refresh();
+  }catch(e){ toast('加入失败：' + e.message); }
+});
+
+async function loadInstruction(){
+  try{ const r = await api('/api/instruction'); $('#instruction').textContent = r.instruction || ''; }
+  catch(e){ $('#instruction').textContent = '无法连接控制台服务'; }
+}
+$('#refreshBtn').addEventListener('click', loadInstruction);
+$('#copyBtn').addEventListener('click', async () => {
+  const text = $('#instruction').textContent;
+  let ok = false;
+  try{ await navigator.clipboard.writeText(text); ok = true; }catch(e){}
+  if(!ok){ try{ const r = await api('/api/copy',{method:'POST',body:JSON.stringify({text})}); ok = r.ok; }catch(e){} }
+  toast(ok ? '已复制，粘贴到 WorkBuddy 对话发送即可' : '复制失败，请手动选中上方文本复制');
+});
+$('#clearBtn').addEventListener('click', async () => {
+  try{ const r = await api('/api/clear-done',{method:'POST',body:'{}'});
+       toast('已清理 ' + r.removed + ' 条记录'); await refresh(); }catch(e){ toast('清理失败'); }
+});
+
+async function cancel(id){
+  try{ await api('/api/cancel',{method:'POST',body:JSON.stringify({id})}); await refresh(); toast('已取消'); }
+  catch(e){ toast('取消失败'); }
+}
+async function openPath(p, reveal){
+  try{ const r = await api('/api/open',{method:'POST',body:JSON.stringify({path:p, reveal:!!reveal})});
+       if(r.error) toast(r.error); }catch(e){ toast('打开失败'); }
+}
+window.wzpCancel = cancel; window.wzpOpen = openPath;
+
+function stageLabel(t){
+  const map = {queued:'排队中', running:'执行中', done:'已完成', error:'失败'};
+  return map[t.status] || t.status;
+}
+function render(tasks){
+  const box = $('#tasks');
+  if(!tasks.length){ box.innerHTML = '<div class="empty">还没有任务。先在上面导入链接并加入队列。</div>'; }
+  else{
+    box.innerHTML = tasks.slice().reverse().map(t => {
+      const cls = t.status;
+      const pct = Math.max(0, Math.min(100, Number(t.percent)||0));
+      const logs = (t.log||[]).slice(-8).reverse().map(l =>
+        '<div>' + esc(l.at.slice(11,19)) + '　' + esc(l.stage) + '　' + esc(l.note) + '</div>').join('');
+      return '<div class="task">' +
+        '<div class="top"><div style="flex:1"><div class="url">' + esc(t.url) + '</div>' +
+        '<div class="meta">保存到 ' + esc(t.dest) + (t.name ? '　·　名称 ' + esc(t.name) : '') + '</div></div>' +
+        '<span class="badge ' + esc(cls) + '">' + esc(stageLabel(t)) + '</span></div>' +
+        '<div class="bar ' + esc(cls) + '"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="stage-line"><span>' + esc(t.stage||'—') + (t.note ? '　·　' + esc(t.note) : '') + '</span><span>' + pct + '%</span></div>' +
+        (t.result ? '<div class="result">成果：' + esc(t.result) +
+          '　<button class="ghost" onclick="wzpOpen(' + JSON.stringify(t.result).replace(/"/g,'&quot;') + ')">打开文件夹</button>' +
+          (t.zip ? '　<button class="ghost" onclick="wzpOpen(' + JSON.stringify(t.zip).replace(/"/g,'&quot;') + ',true)">显示压缩包</button>' : '') +
+          '</div>' : '') +
+        (t.status === 'queued' ? '<div class="row"><button class="ghost" onclick="wzpCancel(' + JSON.stringify(t.id).replace(/"/g,'&quot;') + ')">取消排队</button></div>' : '') +
+        (logs ? '<details><summary>执行日志</summary><div>' + logs + '</div></details>' : '') +
+        '</div>';
+    }).join('');
+  }
+  const done = tasks.filter(t=>t.status==='done').length;
+  const running = tasks.filter(t=>t.status==='running').length;
+  const queued = tasks.filter(t=>t.status==='queued').length;
+  const err = tasks.filter(t=>t.status==='error').length;
+  $('#summary').textContent = '共 ' + tasks.length + ' 个　·　完成 ' + done + '　·　执行中 ' + running + '　·　排队 ' + queued + (err ? '　·　失败 ' + err : '');
+}
+let lastInstr = '';
+async function refresh(){
+  try{
+    const d = await api('/api/tasks');
+    $('#dot').className = 'dot on'; $('#dotText').textContent = '服务运行中 · 自动刷新';
+    render(d.tasks || []);
+    const ins = await api('/api/instruction');
+    if(ins.instruction !== lastInstr){ lastInstr = ins.instruction; $('#instruction').textContent = ins.instruction; }
+  }catch(e){
+    $('#dot').className = 'dot off'; $('#dotText').textContent = '服务未连接，请重新启动控制台';
+  }
+}
+updateCount(); checkDir(); loadInstruction(); refresh(); setInterval(refresh, 1500);
+</script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+{
+  "objects": [
+    {
+      "name": "Floor",
+      "primitive": "box",
+      "position": [
+        0,
+        0,
+        0.1
+      ],
+      "size": [
+        12,
+        8,
+        0.2
+      ],
+      "color": [
+        0.6,
+        0.6,
+        0.7
+      ],
+      "rotation": 0
+    },
+    {
+      "name": "North wall",
+      "primitive": "wall",
+      "position": [
+        0,
+        3.9,
+        1.5
+      ],
+      "size": [
+        12,
+        0.2,
+        3
+      ],
+      "color": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "rotation": 0,
+      "openings": [
+        {
+          "offset": -3,
+          "width": 1.2,
+          "height": 1,
+          "sill": 1,
+          "count": 2,
+          "step": 6
+        }
+      ]
+    },
+    {
+      "name": "Roof",
+      "primitive": "hip_roof",
+      "position": [
+        0,
+        0,
+        4
+      ],
+      "size": [
+        12,
+        8,
+        2
+      ],
+      "color": [
+        0.3,
+        0.3,
+        0.4
+      ],
+      "rotation": 0,
+      "roofThickness": 0.15,
+      "ridgeLength": 4
+    }
+  ],
+  "requested": {
+    "length": 12,
+    "width": 8,
+    "storeys": 1,
+    "storeyHeight": 3
+  },
+  "assumptions": "Concept geometry only; designer review required.",
+  "photoInputs": [
+    {
+      "id": "fixture-facade",
+      "name": "facade.png",
+      "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640"
+    }
+  ],
+  "source": "image-guided-chat-blender"
+}

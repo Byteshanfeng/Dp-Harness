@@ -1,0 +1,45 @@
+services:
+  harness:
+    image: dp-harness:${DSH_IMAGE_TAG:-local}
+    platform: linux/amd64
+    build:
+      context: .
+      target: ${DSH_BUILD_TARGET:-default}
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-0000000}
+        BUILD_CONCURRENCY: ${BUILD_CONCURRENCY:-1}
+        BLENDER_VERSION: ${BLENDER_VERSION:-4.2.3}
+        MONID_VERSION: ${MONID_VERSION:-0.1.9}
+        ODA_DEB_SHA256: ${ODA_DEB_SHA256:-}
+    init: false
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports:
+      - "${DSH_PUBLISH_ADDRESS:-127.0.0.1}:${DSH_PUBLISH_PORT:-3080}:3080"
+    environment:
+      DSH_WEB_PORT: "3080"
+      DSH_PUBLIC_URL: ${DSH_PUBLIC_URL:-http://localhost:3080/}
+      DSH_TRUSTED_HOSTS: ${DSH_TRUSTED_HOSTS:-localhost,127.0.0.1}
+      DSH_ARCH_IFCLITE_TOOL_SET: ${DSH_ARCH_IFCLITE_TOOL_SET:-review}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DSH_ONSHAPE_ACCESS_KEY: ${DSH_ONSHAPE_ACCESS_KEY:-}
+      DSH_ONSHAPE_SECRET_KEY: ${DSH_ONSHAPE_SECRET_KEY:-}
+      DSH_ONSHAPE_BASE_URL: ${DSH_ONSHAPE_BASE_URL:-https://cad.onshape.com}
+      DSH_IMAGE_BASE_URL: ${DSH_IMAGE_BASE_URL:-https://api.openai.com/v1}
+      DSH_IMAGE_API_KEY_ENV: ${DSH_IMAGE_API_KEY_ENV:-OPENAI_API_KEY}
+      DSH_IMAGE_MODELS: ${DSH_IMAGE_MODELS:-gpt-image-1}
+    volumes:
+      - user-home:/home/node
+      - architecture:/data/architecture
+    shm_size: 512mb
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  user-home:
+  architecture:

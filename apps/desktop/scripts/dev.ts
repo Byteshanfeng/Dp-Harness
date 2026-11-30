@@ -1,7 +1,7 @@
 /** Build and launch the unpackaged Electron shell against the current workspace. */
 
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -11,6 +11,10 @@ import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './deskto
 import { prepareDevelopmentProject } from './development-project.ts'
 import { prepareDevelopmentApp } from './development-app.ts'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
+import { architectureDistributionSelected, linkArchitectureDevelopmentPeers, stageArchitectureDistribution, writeArchitectureDistribution } from './architecture-distribution.ts'
+import { stageExternalTools } from './stage-external-tools.ts'
+import { DESKTOP_EXTERNAL_TOOLS_DIRECTORY } from '../src/external-tools.ts'
+import { desktopTargetPlatform } from './desktop-build-paths.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
@@ -78,6 +82,7 @@ async function launchElectron(): Promise<void> {
   console.log(`desktop development: inspectors main=${String(mainPort)}, renderer=${String(rendererPort)}, host=${String(hostPort)}`)
   if (process.platform === 'darwin') {
     const executable = prepareDevelopmentApp({ electron, appRoot: APP_ROOT, directory: DEVELOPMENT_ROOT, home, userData,
+      primaryRuntime: environment.DSH_DESKTOP_PRIMARY_RUNTIME_DIR!,
       mainPort, rendererPort, hostPort, openDevtools: environment.DSH_DESKTOP_OPEN_DEVTOOLS! })
     await run(executable, [], APP_ROOT, environment)
     return
@@ -112,14 +117,39 @@ async function main(): Promise<void> {
       { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }).trim(),
     pnpmVersion,
   }
+  const projectDir = join(DEVELOPMENT_ROOT, 'project')
   prepareDevelopmentProject({
-    projectDir: join(DEVELOPMENT_ROOT, 'project'),
+    projectDir,
     cliDir: join(REPOSITORY_ROOT, 'apps', 'cli'),
     hostDir: join(REPOSITORY_ROOT, 'apps', 'desktop-host'),
     dependencyDir: join(REPOSITORY_ROOT, 'node_modules', '.pnpm', 'node_modules'),
     release,
     target: resolveDesktopBuildTarget(),
   })
+  if (architectureDistributionSelected(process.env)) {
+    const dependencyProject = join(DEVELOPMENT_ROOT, 'architecture-dependencies')
+    mkdirSync(dependencyProject, { recursive: true })
+    writeFileSync(join(dependencyProject, 'package.json'), '{"private":true,"type":"module","dependencies":{}}\n')
+    const distribution = stageArchitectureDistribution(dependencyProject, REPOSITORY_ROOT)
+    const dependencies = Object.keys((JSON.parse(readFileSync(join(dependencyProject, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies)
+    linkArchitectureDevelopmentPeers(dependencyProject, REPOSITORY_ROOT)
+    const manager = process.env.npm_execpath
+    if (manager === undefined) throw new Error('desktop distribution: launch through pnpm run start:desktop')
+    await run(process.execPath, [manager, '--dir', dependencyProject, 'install', '--ignore-scripts', '--no-frozen-lockfile',
+      `--registry=${process.env.DSH_DESKTOP_NPM_REGISTRY ?? 'https://registry.npmjs.org'}`], REPOSITORY_ROOT)
+    for (const name of dependencies) {
+      const destination = join(projectDir, 'node_modules', name)
+      if (existsSync(destination)) {
+        if (!lstatSync(destination).isSymbolicLink()) throw new Error(`desktop distribution: unexpected dependency directory ${name}`)
+        unlinkSync(destination)
+      }
+      mkdirSync(resolve(destination, '..'), { recursive: true })
+      symlinkSync(join(dependencyProject, 'node_modules', name), destination, process.platform === 'win32' ? 'junction' : 'dir')
+    }
+    writeArchitectureDistribution(projectDir, distribution)
+  }
+  await stageExternalTools(process.env.DSH_DESKTOP_EXTERNAL_TOOLS_DIR, join(projectDir, DESKTOP_EXTERNAL_TOOLS_DIRECTORY),
+    desktopTargetPlatform(resolveDesktopBuildTarget()))
   await preparePrimaryRuntime()
   await launchElectron()
 }

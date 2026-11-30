@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write local-plugins/dsh-architecture-imaging/README.md
+/:
+  en: 61840532ac48d5e8
+  zh: 45ad3508c3cf78b1
+/architecture-imaging-workbench:
+  en: 3b78ce26abff671a
+  zh: 0a040451ae50eb1d
+/architecture-imaging-workbench/summary:
+  en: 5092bbe1b1d64159
+  zh: c811900a83364f10
+/architecture-imaging-workbench/table-of-contents:
+  en: 858645c91d31e42f
+  zh: b7014f2504e942f9
+/architecture-imaging-workbench/use-the-workbench:
+  en: 05c8098d7ec812a9
+  zh: aaaa0b05cc056554
+/architecture-imaging-workbench/configuration-and-storage:
+  en: db201dfa5ea42388
+  zh: c3b8ee746379dd44
+/architecture-imaging-workbench/implementation:
+  en: 2aedaeded59925be
+  zh: 3bc958074d00dae2
+/architecture-imaging-workbench/model-experience:
+  en: eb12a98d3257b20b
+  zh: c36095e0577e3654
+/architecture-imaging-workbench/known-limitations-and-deferred-work:
+  en: 50417ddfa554d197
+  zh: ca5b79e8a5cbfb6d

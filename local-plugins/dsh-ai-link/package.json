@@ -1,0 +1,13 @@
+{
+  "name": "dsh-ai-link",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Remote agent workspaces and sessions in Harness",
+  "main": "./index.js",
+  "exports": { ".": "./index.js", "./client": "./dist/client.js", "./package.json": "./package.json" },
+  "files": ["index.js", "bridge.mjs", "dist", "cordis.patch.yml", "README*"],
+  "scripts": { "build": "node scripts/build.mjs", "test": "node --test test/*.test.mjs" },
+  "devDependencies": { "esbuild": "0.28.2" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-runtime"] } }
+}

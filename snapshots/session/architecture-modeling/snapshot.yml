@@ -1,0 +1,10 @@
+version: 1
+scenario: architecture-modeling
+profile: headless
+composition: default
+recording: authored
+header:
+  class: architecture-modeling
+  pin: true
+workspace:
+  final: true

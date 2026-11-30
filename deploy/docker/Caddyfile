@@ -1,0 +1,8 @@
+{$DSH_DOMAIN} {
+    reverse_proxy harness:3080 {
+        # Preserve the browser authority for Harness request admission.
+        header_up Host {http.request.host}
+        # Harness runs HTTP inside the private Compose network.
+        header_down Set-Cookie "(.*)" "$1; Secure"
+    }
+}

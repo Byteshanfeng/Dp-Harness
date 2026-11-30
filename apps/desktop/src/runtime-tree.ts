@@ -233,7 +233,16 @@ export async function verifyDesktopRuntime(
   const comparable = (items: readonly DesktopRuntimeFile[]): unknown => process.platform === 'win32'
     ? items.map(({ executable: _executable, ...item }) => item) : items
   if (JSON.stringify(comparable(descriptor.files)) !== JSON.stringify(comparable(actual))) {
-    throw new Error('desktop runtime: integrity verification failed')
+    const expectedFiles = new Map(descriptor.files.map(file => [file.path, file]))
+    const actualFiles = new Set(actual.map(file => file.path))
+    const changed = actual.find((file) => {
+      const expected = expectedFiles.get(file.path)
+      return expected === undefined || JSON.stringify(comparable([expected])) !== JSON.stringify(comparable([file]))
+    })
+    const removed = descriptor.files.find(file => !actualFiles.has(file.path))
+    const detail = changed !== undefined ? `${expectedFiles.has(changed.path) ? 'changed' : 'added'} ${changed.path}`
+      : removed !== undefined ? `missing ${removed.path}` : 'file inventory order changed'
+    throw new Error(`desktop runtime: integrity verification failed: ${detail}`)
   }
   return descriptor
 }

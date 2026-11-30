@@ -1,0 +1,11 @@
+version: 1
+scenario: webpage-zh-skill
+profile: headless
+composition: default
+recording: authored
+header:
+  class: skill
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn
+workspace:
+  setup: webpage-zh-skill

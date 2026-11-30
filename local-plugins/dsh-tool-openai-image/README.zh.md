@@ -11,3 +11,5 @@ Web profile 在**生图模型**中列出 `dashscope/wan2.7-image-pro`。`wanBase
 万相返回临时图片 URL。插件会下载每张图片并保存为附件，然后才报告成功。如果请求、下载或附件保存失败，工具会报告错误，不会在对话中发布生成的图片。
 
 图片下载会拒绝本地或私有地址，包括 DNS 解析结果及重定向目标。下载图片和 Base64 结果在读取过程中或解码前接受 `maxImageBytes` 限制；API 响应体也按请求的图片数量和 `maxImageBytes` 推导上限。
+
+Host 同时向面板提供 `imageGeneration.describe()` 和 `imageGeneration.generate(args, { references, signal })`。OpenAI 兼容模型的参考图请求使用 multipart `editEndpoint`，默认是 `/images/edits`；万相在消息中携带图片内容。请求保留完整模型 ID，需要服务商支持参考图，不会退回纯文生图重试。工作台负责用户明确提交和项目成果存储，凭据与有界请求仍由本生图服务负责。

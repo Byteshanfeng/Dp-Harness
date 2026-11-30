@@ -5,6 +5,7 @@ This directory contains the source of the third-party packages selected by the W
 | Directory | Package | Upstream source | Commit | Local changes |
 |---|---|---|---|---|
 | `ifclite-mcp/` | `@ifc-lite/mcp@0.29.0` | `LTplus-AG/ifc-lite`, `packages/mcp` | `4432436a34fba8720bea75f0cff4fd6fa1593f6c` | Published package manifest replaces workspace dependency ranges; original retained as `package.upstream.json`. |
+| dsh-dwg-tools/ | dsh-cad-plugin@0.1.2 | roymina/dsh-cad | df6860b0a3044a14e71522cd6c90bca87c2aeff4 | Tool names use dwg_ prefixes, registrations are effects, Host peer ranges updated, root entry disabled for Architecture-only mounting; bounds reductions avoid call-stack overflow on large drawings; registration test follows effect ownership and renamed tools. |
 | `dsh-cad/` | `dsh-cad@0.17.0` | `LAU-MARS/dsh-cad` | `41adbf26d853c7bf610ef55cf75758c6648c97d9` | Architecture session CAD tab, session refresh fixes, shared workspace path; patch: `../../local-plugins/dsh-architecture-bundle/patches/dsh-cad-local.patch`. |
 | `dsh-blender-plugin/` | `dsh-blender-plugin@3.0.6` | `sixtysevenlf/dsh-blender-plugin` | `59f68b48af1055fa2688899deac44317c1f7e6dd` | Disables the idle watchdog when `autoStart` is false. |
 | `dsh-media-desk/` | `dsh-media-desk@2.7.0` | `woniuniuniu/dsh-media-desk` | `605be2ffd543b83a4ae8af52756478b8f864f12c` | None. |

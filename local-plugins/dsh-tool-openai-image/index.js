@@ -3,20 +3,8 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
-import {
-  apiErrorMessage,
-  buildEndpoint,
-  buildRequestBody,
-  buildWanRequestBody,
-  decodeBase64Payload,
-  downloadImage,
-  extensionFor,
-  extractImageCandidates,
-  extractWanImageCandidates,
-  imageValue,
-  normalizedMediaType,
-  readLimitedResponse,
-} from './core.mjs'
+import { createImageProvider } from './provider.mjs'
+import { extensionFor, imageValue } from './core.mjs'
 
 export const name = 'openai-image-tool'
 export const inject = ['tools', 'attachments', 'credentials']
@@ -24,6 +12,7 @@ export const inject = ['tools', 'attachments', 'credentials']
 export const Config = z.object({
   baseURL: z.string().default('https://api.openai.com/v1'),
   endpoint: z.string().default('/images/generations'),
+  editEndpoint: z.string().default('/images/edits'),
   apiKeyEnv: z.string().role('credential-ref').default('OPENAI_API_KEY'),
   models: z.array(z.string()).default(['gpt-image-1']).volatile(),
   defaultModel: z.string().default('gpt-image-1').volatile(),
@@ -90,6 +79,7 @@ function normalizeConfig(config = {}) {
   return {
     baseURL: config.baseURL ?? 'https://api.openai.com/v1',
     endpoint: config.endpoint ?? '/images/generations',
+    editEndpoint: config.editEndpoint ?? '/images/edits',
     apiKeyEnv: config.apiKeyEnv ?? 'OPENAI_API_KEY',
     defaultModel: config.defaultModel ?? 'gpt-image-1',
     defaultSize: config.defaultSize ?? '1024x1024',
@@ -105,12 +95,14 @@ function normalizeConfig(config = {}) {
 export function apply(ctx, rawConfig) {
   const config = normalizeConfig({ ...rawConfig, defaultModel: rawConfig.defaultModel.get() })
   if (!rawConfig.models.get().includes(config.defaultModel)) throw new Error('defaultModel must appear in models')
-  const endpoint = buildEndpoint(config.baseURL, config.endpoint)
-  const wanEndpoint = buildEndpoint(config.wanBaseURL, '/services/aigc/multimodal-generation/generation')
-  const apiKeyRef = credentialRef(config.apiKeyEnv)
-  const wanApiKeyRef = credentialRef(config.wanApiKeyEnv)
+  const provider = createImageProvider({
+    configuration: () => ({ ...config, models: rawConfig.models.get(), defaultModel: rawConfig.defaultModel.get() }),
+    credential: async reference => (await ctx.credentials.resolve(credentialRef(reference)))?.value,
+  })
+  ctx.provide('imageGeneration', provider)
+  ctx.effect(() => () => provider.dispose(), 'openai-image: provider requests')
 
-  ctx.tools.register(defineTool({
+  ctx.effect(() => ctx.tools.register(defineTool({
     name: 'image_generate',
     description: 'Generate one or more images with the selected image model. Use this when the user asks to create, draw, render, or generate an image. The generated images are returned as durable Harness attachments.',
     parameters: {
@@ -138,77 +130,18 @@ export function apply(ctx, rawConfig) {
     isConcurrencySafe: () => true,
     async execute(args, exec) {
       exec.signal.throwIfAborted()
-      const selectedModel = rawConfig.defaultModel.get()
-      if (!rawConfig.models.get().includes(selectedModel)) throw new Error('selected image model is not configured')
-      const isWan = selectedModel === 'dashscope/wan2.7-image-pro'
-      if (!isWan && selectedModel.startsWith('dashscope/')) throw new Error(`unsupported DashScope image model: ${selectedModel}`)
-      const credentialName = isWan ? config.wanApiKeyEnv : config.apiKeyEnv
-      const credential = await ctx.credentials.resolve(isWan ? wanApiKeyRef : apiKeyRef)
-      if (!credential?.value) throw new Error(`credential ${credentialName} is not configured`)
-      const body = isWan
-        ? buildWanRequestBody(args, config)
-        : buildRequestBody({ ...args, model: selectedModel }, config)
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(new Error(`image generation timed out after ${config.timeoutMs}ms`)), config.timeoutMs)
-      const abort = () => controller.abort(exec.signal.reason)
-      exec.signal.addEventListener('abort', abort, { once: true })
-      let response
-      try {
-        response = await fetch(isWan ? wanEndpoint : endpoint, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${credential.value}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        })
-        const requestId = response.headers.get('x-request-id') ?? response.headers.get('request-id')
-        const maxResponseBytes = Math.ceil(config.maxImageBytes * 4 / 3) * (isWan ? body.parameters.n : body.n)
-          + Math.min(config.maxImageBytes, 1024 * 1024)
-        const text = (await readLimitedResponse(response, maxResponseBytes)).toString('utf8')
-        let payload
-        try {
-          payload = text ? JSON.parse(text) : {}
-        } catch {
-          throw new Error(`image API returned non-JSON content with HTTP ${response.status}`)
-        }
-        if (!response.ok) throw new Error(apiErrorMessage(response.status, payload, requestId))
-
-        const candidates = isWan ? extractWanImageCandidates(payload) : extractImageCandidates(payload)
-        const images = []
-        for (let index = 0; index < candidates.length; index += 1) {
-          controller.signal.throwIfAborted()
-          const candidate = candidates[index]
-          const acquired = candidate.kind === 'base64'
-            ? decodeBase64Payload(candidate.value, config.maxImageBytes)
-            : await downloadImage(candidate.value, { signal: controller.signal, maxBytes: config.maxImageBytes })
-          if (acquired.data.byteLength > config.maxImageBytes) throw new Error(`image ${index + 1} exceeds ${config.maxImageBytes} byte limit`)
-          const mediaType = normalizedMediaType(acquired.data, acquired.declaredMediaType)
-          const extension = extensionFor(mediaType)
-          const ref = await ctx.attachments.saveImage({
-            data: acquired.data,
-            mediaType,
-            name: `generated-${Date.now()}-${index + 1}.${extension}`,
-          })
-          images.push(imageValue(ref, candidate.revisedPrompt))
-        }
-        controller.signal.throwIfAborted()
-        const value = {
-          model: selectedModel,
-          ...(Number.isInteger(payload.created) ? { created: payload.created } : {}),
-          images,
-          ...(payload.usage === undefined ? {} : { usage: payload.usage }),
-        }
-        // A normal user-context image is rendered by the existing conversation image UI,
-        // even when the generic custom-tool card has no dedicated image gallery.
-        exec.deferContext(createUserMessage({ content: resultContent(value), source: { kind: 'user' } }))
-        return value
-      } finally {
-        clearTimeout(timer)
-        exec.signal.removeEventListener('abort', abort)
+      const generated = await provider.generate(args, { signal: exec.signal })
+      const images = []
+      for (let index = 0; index < generated.images.length; index++) {
+        const image = generated.images[index]
+        const ref = await ctx.attachments.saveImage({ data: image.data, mediaType: image.mediaType,
+          name: `generated-${Date.now()}-${index + 1}.${extensionFor(image.mediaType)}` })
+        images.push(imageValue(ref, image.revisedPrompt))
       }
+      exec.signal.throwIfAborted()
+      const value = { model: generated.model, images, ...(generated.created === undefined ? {} : { created: generated.created }), ...(generated.usage === undefined ? {} : { usage: generated.usage }) }
+      exec.deferContext(createUserMessage({ content: resultContent(value), source: { kind: 'user' } }))
+      return value
     },
     presentCall: args => ({
       card: 'generic',
@@ -216,5 +149,5 @@ export function apply(ctx, rawConfig) {
       kind: 'execute',
       rawInput: args,
     }),
-  }))
+  })), 'openai-image: tool')
 }

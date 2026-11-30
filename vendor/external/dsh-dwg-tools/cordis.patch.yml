@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-dwg-tools
+      name: dsh-cad-plugin
+      disabled: true

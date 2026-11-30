@@ -34,6 +34,8 @@ test('image tool stores a base64 result and publishes it after saving', async ()
   try {
     const config = Config({ models: ['codex/gpt-image-2'], defaultModel: 'codex/gpt-image-2' })
     apply({
+      provide() {},
+      effect(factory) { return factory() },
       tools: { register(definition) { tool = definition; return () => {} } },
       credentials: { async resolve() { return { value: 'test-key' } } },
       attachments: { async saveImage({ data, mediaType }) {
@@ -65,6 +67,8 @@ test('Wan tool does not publish an image when the provider fails', async () => {
   try {
     const config = Config({ models: ['dashscope/wan2.7-image-pro'], defaultModel: 'dashscope/wan2.7-image-pro' })
     apply({
+      provide() {},
+      effect(factory) { return factory() },
       tools: { register(definition) { tool = definition; return () => {} } },
       credentials: { async resolve() { return { value: 'test-key' } } },
       attachments: { async saveImage() { throw new Error('must not save an image') } },

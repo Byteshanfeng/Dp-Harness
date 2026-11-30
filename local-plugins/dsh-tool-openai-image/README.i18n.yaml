@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write local-plugins/dsh-tool-openai-image/README.md
 /image-generation-tool:
-  en: 7b97e327a9ebce7e
-  zh: 6f3588980408d0f5
+  en: dd3d6f43906cdd16
+  zh: c4a0e8135068c441

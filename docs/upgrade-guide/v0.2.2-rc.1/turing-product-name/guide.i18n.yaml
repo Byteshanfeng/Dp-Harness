@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.1/turing-product-name/guide.md
+/:
+  en: 4ad2d42efddc2f28
+  zh: 1868493d6cd3d61f
+/turing-harness-product-name:
+  en: 88c3645a96104e1b
+  zh: 1d98ee87a897ac42
+/turing-harness-product-name/change:
+  en: 56da9eb8c8428a7c
+  zh: 6233ee937d3f2d53
+/turing-harness-product-name/migration:
+  en: 6d16b954b8cc057b
+  zh: 8b11eef8cf532b7a

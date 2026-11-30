@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.1/architecture-optional-freecad/guide.md
+/:
+  en: 7fab5d9c24c59f0b
+  zh: 0d44a22e00a30d27
+/optional-freecad-for-apple-silicon:
+  en: e121aa73c4941849
+  zh: 2682015a0c31ddc6
+/optional-freecad-for-apple-silicon/change:
+  en: 26f23f88acc730c4
+  zh: 5a5d6672bf7b1062
+/optional-freecad-for-apple-silicon/migration:
+  en: fde1156da78de081
+  zh: e671bf08526eadb7

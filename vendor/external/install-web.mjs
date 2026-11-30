@@ -16,6 +16,7 @@ const packages = [
   join(repositoryRoot, 'vendor/external/ifclite-mcp'),
   join(repositoryRoot, 'local-plugins/dsh-tool-openai-image'),
   join(repositoryRoot, 'vendor/external/dsh-cad'),
+  join(repositoryRoot, 'vendor/external/dsh-dwg-tools'),
   join(repositoryRoot, 'vendor/external/dsh-blender-plugin'),
   join(repositoryRoot, 'local-plugins/dsh-architecture-bundle'),
   join(repositoryRoot, 'vendor/external/dsh-media-desk'),

@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write local-plugins/dsh-architecture-desktop/README.md
+/:
+  en: 36f5b7fd7d30115d
+  zh: e0b0729935616351
+/architecture-desktop:
+  en: f89ffea294b97257
+  zh: 1799d74d617ec088
+/architecture-desktop/summary:
+  en: 8c6cc7f14b0a0d27
+  zh: be5a54ea104ca80b
+/architecture-desktop/table-of-contents:
+  en: 61c7dcf210a4de80
+  zh: c07edc4bdb261e96
+/architecture-desktop/use-this-package:
+  en: a8f4b3f2b8229ed5
+  zh: 8ffaf9244632a7ca
+/architecture-desktop/external-software:
+  en: d49161988aff738c
+  zh: 40bd36b548e3dabb
+/architecture-desktop/understand-the-implementation:
+  en: f62f059b1a212824
+  zh: 6cad300d179b2a42
+/architecture-desktop/model-experience:
+  en: 348cad058290d29e
+  zh: d2f04d8b87a283d5
+/architecture-desktop/known-limitations-and-deferred-work:
+  en: 9d1afe5510bc5581
+  zh: 94b24d5b575e18d0
+/architecture-desktop/dev-note:
+  en: b75c8458928b72b9
+  zh: 45e76642489dcc3c

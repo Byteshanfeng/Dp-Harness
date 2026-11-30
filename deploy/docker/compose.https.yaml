@@ -1,0 +1,24 @@
+services:
+  harness:
+    environment:
+      DSH_PUBLIC_URL: https://${DSH_DOMAIN:?Set DSH_DOMAIN}/
+      DSH_TRUSTED_HOSTS: ${DSH_DOMAIN:?Set DSH_DOMAIN}
+  https:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on:
+      harness:
+        condition: service_healthy
+    environment:
+      DSH_DOMAIN: ${DSH_DOMAIN:?Set DSH_DOMAIN}
+    ports:
+      - "${DSH_HTTP_PORT:-80}:80"
+      - "${DSH_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

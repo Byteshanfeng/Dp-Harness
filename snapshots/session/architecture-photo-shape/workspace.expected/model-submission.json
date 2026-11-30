@@ -1,0 +1,40 @@
+{
+  "objects": [
+    {
+      "name": "Courtyard wall",
+      "primitive": "ring_wall",
+      "position": [
+        0,
+        0,
+        3
+      ],
+      "size": [
+        20,
+        20,
+        6
+      ],
+      "color": [
+        0.6,
+        0.4,
+        0.2
+      ],
+      "rotation": 0,
+      "material": "earth",
+      "thickness": 0.5,
+      "startAngle": 0,
+      "sweepAngle": 360
+    }
+  ],
+  "requested": {
+    "planShape": "reference"
+  },
+  "assumptions": "Concept scale inferred from the photo: outer diameter 20 m and height 6 m; neither is a measured dimension.",
+  "photoInputs": [
+    {
+      "id": "fixture-facade",
+      "name": "facade.png",
+      "sha256": "b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640"
+    }
+  ],
+  "source": "image-guided-chat-blender"
+}

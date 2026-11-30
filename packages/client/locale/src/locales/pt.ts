@@ -36,7 +36,7 @@ export const pt = {
   'subtitle.expand': 'Expandir descrição de {name}',
   'subtitle.collapse': 'Recolher descrição de {name}',
   'back': 'Voltar',
-  'brand.localBuild': '图灵Harness',
+  'brand.localBuild': 'Turing Harness',
   'workspace.defaultName': 'Espaço de trabalho padrão',
   'unknown': 'Desconhecido',
   'none': 'Nenhum',

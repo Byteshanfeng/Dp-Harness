@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -36,17 +36,19 @@ test('real Cordis scopes give two architecture agents independent IFC tools and 
   const agents = []
   let architecture
   try {
-    const source = join(root, 'sample.ifc')
+    const selectedProject = join(root, 'customer-project')
+    await mkdir(selectedProject)
+    const source = join(selectedProject, 'sample.ifc')
     await writeFile(source, model)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
-    architecture = await ctx.plugin(Architecture, { root, toolSet: 'core', maxInputBytes: 1024,
+    architecture = await ctx.plugin(Architecture, { root, inputSource: 'session', toolSet: 'core', maxInputBytes: 1024,
       maxDxfHeaderBytes: 1024, startupTimeoutMs: 30000 })
     for (const id of ['first', 'second']) {
-      const agent = { id }
+      const agent = { id, session: { header: { cwd: selectedProject } } }
       const scope = createScope(architecture.ctx, agent)
       agent.ctx = scope.ctx
       agents.push(agent)
@@ -55,6 +57,8 @@ test('real Cordis scopes give two architecture agents independent IFC tools and 
       const names = new Set(ctx.tools.schemas(agent).map(tool => tool.name))
       assert(names.has('mcp__ifclite__model_load'), [...names].join(', '))
       assert(names.has('architecture_project_brief'))
+      for(const name of ['dwg_inspect','dwg_extract','dwg_export'])assert(names.has(name))
+      assert(!ctx.tools.schemas().some(tool=>tool.name==='dwg_inspect'))
       const decision = await ctx.waterfall(scopeTarget(ctx.tools, agent), 'tools/pre-execute',
         { name: 'mcp__ifclite__entity_set_property', arguments: {} }, async () => ({ kind: 'allow' }))
       assert.equal(decision.kind, 'ask')
@@ -85,8 +89,16 @@ test('real Cordis scopes give two architecture agents independent IFC tools and 
     assert.equal(denied.results[0].result.isError, true)
     assert.match(JSON.stringify(denied.results[0].result), /requires designer approval/)
     assert.deepEqual(await readdir(brief.outputsDirectory), [])
+    const reviewDenied = await ctx.tools.execute({ agent: agents[0], signal: new AbortController().signal,
+      calls: [{ type: 'tool-call', id: 'review-approval-check', name: 'architecture_review_version',
+        arguments: JSON.stringify({ version_id: '00000000-0000-0000-0000-000000000000', reviewer: 'Designer',
+          decision: 'approve', checks: [{ rule_id: 'manual/v1', status: 'pass', evidence_path: join(root, 'report.md') }] }) }] })
+    assert.equal(reviewDenied.results[0].result.isError, true)
+    assert.match(JSON.stringify(reviewDenied.results[0].result), /requires designer approval/)
     await scopes[0].dispose()
     assert(!ctx.tools.schemas(agents[0]).some(tool => tool.name === 'mcp__ifclite__model_load'))
+    assert(!ctx.tools.schemas(agents[0]).some(tool=>tool.name==='dwg_inspect'))
+    assert(ctx.tools.schemas(agents[1]).some(tool=>tool.name==='dwg_inspect'))
     assert(ctx.tools.schemas(agents[1]).some(tool => tool.name === 'mcp__ifclite__model_load'))
   } finally {
     await Promise.all(scopes.map(scope => scope.dispose()))

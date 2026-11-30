@@ -1,6 +1,6 @@
 /** Check payloads and Host boot with private native-cache and Harness directories. */
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -10,6 +10,10 @@ import type { DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
 import { scrubWindowsSigningEnvironment } from './windows-sign.mjs'
 import { smokeDesktopRuntime } from './smoke-runtime.ts'
 import { verifyRuntimeArchive } from './verify-runtime-archive.ts'
+import { externalToolsResourceDirectory } from '../src/external-tools.ts'
+import { smokeArchitectureSoftware } from './smoke-architecture-software.ts'
+import { DESKTOP_DISTRIBUTION_FILE, readDesktopDistribution } from '../src/distribution.ts'
+import { readAsar } from 'app-builder-lib/out/asar/asar.js'
 
 /**
  * Exercise real runtime files and Host composition, including an ASAR root when packaged.
@@ -28,6 +32,11 @@ export async function smokePreparedRuntime(
   try {
     const archive = runtimeArchivePath(root)
     if (archive !== undefined) await verifyRuntimeArchive(archive, descriptor)
+    if (archive !== undefined && descriptor.files.some(file => file.path === DESKTOP_DISTRIBUTION_FILE)) {
+      const contents = await (await readAsar(archive)).readFile(join('dsh', DESKTOP_DISTRIBUTION_FILE))
+      await writeFile(join(cache, DESKTOP_DISTRIBUTION_FILE), contents)
+    }
+    const distribution = readDesktopDistribution(archive === undefined ? root : cache)
     const { stdout } = await promisify(execFile)(node, [
       '--expose-internals', resolve(import.meta.dirname, '../tests/fixtures/runtime-payload-smoke.mjs'), root, resourcesRuntime,
     ], { timeout: 120_000, windowsHide: true,
@@ -42,7 +51,11 @@ export async function smokePreparedRuntime(
       throw error
     })
     process.stdout.write(stdout)
-    await smokeDesktopRuntime(root, node, descriptor, environment, resourcesRuntime)
+    await smokeDesktopRuntime(root, node, descriptor, environment, resourcesRuntime, distribution.bundles)
+    if (descriptor.sharedPackages.some(pkg => pkg.name === 'dsh-architecture-bundle')) {
+      console.log('Architecture engine acceptance:', await smokeArchitectureSoftware(externalToolsResourceDirectory(root)))
+    }
+    if (archive !== undefined) await verifyRuntimeArchive(archive, descriptor)
   } finally {
     await rm(cache, { recursive: true, force: true })
   }

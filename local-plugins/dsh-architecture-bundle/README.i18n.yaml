@@ -9,20 +9,23 @@
   en: 16df24a959b442b5
   zh: c1f420611350d664
 /architecture-preset/summary:
-  en: c80d3dd41937ccc1
-  zh: 294e6062af51a8b8
+  en: 13b88f4988f00b5c
+  zh: 442e9a5f09e9885c
 /architecture-preset/install:
-  en: 1b094ff3b741edf8
-  zh: 3be8a79311568e37
+  en: f63bf06c689a831b
+  zh: a73c2d1071ca71a7
 /architecture-preset/local-source-changes:
   en: be55cd64f3c6201a
   zh: 780e87c26616a5eb
 /architecture-preset/use-and-verify:
-  en: bf54103cebeead3f
+  en: d5c27c9c06285140
   zh: da8f76ec22367ff8
 /architecture-preset/use-and-verify/review-an-ifc-model:
   en: 399e7bac7c1afa14
   zh: a9a14295adc80dc3
 /architecture-preset/use-and-verify/develop-a-rectangular-concept-scheme:
-  en: 5e53e0e35c8d1d51
-  zh: a4ee58cc481cfc6f
+  en: 29e9ad73e90622bf
+  zh: 81da75af5a4e45c4
+/architecture-preset/version-review-and-portability:
+  en: d9fcb3eb2c37783c
+  zh: c95293756e94e4ea

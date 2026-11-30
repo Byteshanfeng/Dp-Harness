@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 建筑设计能力接入-业务说明.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/scratch/建筑设计能力接入-业务说明.md
+/architectural-design-tools-in-deepseek-harness:
+  en: 1781918ded6831d9
+  zh: d34c4e611e6c6d86
+/architectural-design-tools-in-deepseek-harness/what-designers-can-do:
+  en: 7f077e5a3412fad4
+  zh: 43856e1f05df1656
+/architectural-design-tools-in-deepseek-harness/using-the-tools:
+  en: 2649d375d8749e82
+  zh: 7df7bd022724dec6
+/architectural-design-tools-in-deepseek-harness/how-the-pilot-extends-the-original-workflow:
+  en: 01883ca01f7bd3c2
+  zh: 4e8ab066fb784e8b
+/architectural-design-tools-in-deepseek-harness/running-a-pilot:
+  en: 6fa393e87f47f772
+  zh: fa84332b8e13ae65

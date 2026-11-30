@@ -1,7 +1,7 @@
 /** Installed launcher scripts preserve terminal invocation through a minimal runtime fixture. */
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -23,8 +23,8 @@ function fixture() {
   const platform = process.platform === 'win32' ? 'win32' : 'darwin'
   const resources = join(application, ...platform === 'darwin' ? ['Contents', 'Resources'] : ['resources'])
   const cli = join(resources, 'runtime', 'cli')
-  prepareDesktopCli(cli, platform)
-  const electron = join(application, ...platform === 'darwin' ? ['Contents', 'MacOS', 'DeepSeek Harness'] : ['DeepSeek Harness.exe'])
+  prepareDesktopCli(cli, platform, {})
+  const electron = join(application, ...platform === 'darwin' ? ['Contents', 'MacOS', 'Turing Harness'] : ['DeepSeek Harness.exe'])
   mkdirSync(dirname(electron), { recursive: true })
   if (platform === 'win32') copyFileSync(process.execPath, electron)
   else symlinkSync(process.execPath, electron)
@@ -61,6 +61,16 @@ function fixture() {
   }
   return { root, command, start }
 }
+
+it.each([
+  ['', 'DeepSeek Harness.exe'],
+  ['architecture', 'Turing Harness.exe'],
+])('prepares the Windows launcher for distribution "%s"', (distribution, executable) => {
+  const cli = mkdtempSync(join(tmpdir(), 'dsh-windows-cli-'))
+  onTestFinished(() => rm(cli, { recursive: true, force: true }))
+  prepareDesktopCli(cli, 'win32', { DSH_DESKTOP_DISTRIBUTION: distribution })
+  expect(readFileSync(join(cli, 'bin', 'dsh.cmd'), 'utf8')).toContain(`\\${executable}" --expose-internals`)
+})
 
 it('preserves common arguments, cwd, environment, binary input, stderr and exit status', async () => {
   const f = fixture()
