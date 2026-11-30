@@ -61,3 +61,19 @@ export function externalToolsEnvironment(directory: string, environment: NodeJS.
   result.PATH = [...new Set(paths), environment.PATH ?? ''].filter(Boolean).join(delimiter)
   return result
 }
+
+/** Select the FreeCAD console installed separately on macOS, after explicit and bundled paths.
+ * @param environment - Resolved Desktop Host environment.
+ * @param applications - Standard application directories for this user and machine.
+ * @returns Host environment with the installed console path when available.
+ */
+export function installedFreeCadEnvironment(environment: NodeJS.ProcessEnv, applications: readonly string[]): NodeJS.ProcessEnv {
+  if (environment.FREECAD_BIN) return environment
+  for (const directory of applications) {
+    const binary = join(directory, 'FreeCAD.app', 'Contents', 'Resources', 'bin', 'freecadcmd')
+    if (!statSync(binary, { throwIfNoEntry: false })?.isFile()) continue
+    accessSync(binary, constants.X_OK)
+    return { ...environment, FREECAD_BIN: binary }
+  }
+  return environment
+}

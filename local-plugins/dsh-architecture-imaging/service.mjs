@@ -11,12 +11,12 @@ const IMAGE_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'imag
 const ARTIFACTS = new Set(['point-cloud.ply', 'reconstruction.json', 'model.glb', 'model.obj', 'model.blend', 'model-report.json', 'model-view.png', 'print.stl', 'print-report.json', 'render.png', 'render.jpg', 'render.webp', 'render.gif', 'render.json', 'scene-spec.json', 'model.dxf', 'model.dwg', 'cad-report.json', 'model.skp', 'skp-report.json'])
 const ACTIVE = new Set(['queued', 'running', 'cancelling'])
 
-/** Deployment limits; numeric fields must be positive safe integers. */
-export const defaults = Object.freeze({ odaExecutable: process.platform === 'darwin' ? '/Applications/ODAFileConverter.app/Contents/MacOS/ODAFileConverter' : 'ODAFileConverter', maxCadFaces: 2000000, maxDwgFaces: 1000000, colmapExecutable: 'colmap', modelingPreset: 'architecture-imaging-modeler', blenderExecutable: 'blender', modelingTimeoutMs: 1200000, maxModelObjects: 300, maxModelPhotos: 6, maxModelStoreys: 200, maxModelCoordinate: 100000, maxModelBytes: 256 * 1024 * 1024, maxAssets: 50, maxPromptLength: 5000, previewResolution: 1024, previewSamples: 32, maxProjects: 100, maxPhotos: 300,
+/** Deployment limits; maxJobs=0 allows unlimited task history. */
+export const defaults = Object.freeze({ odaExecutable: process.platform === 'darwin' ? '/Applications/ODAFileConverter.app/Contents/MacOS/ODAFileConverter' : 'ODAFileConverter', maxCadFaces: 2000000, maxDwgFaces: 1000000, colmapExecutable: 'colmap', preferredModel: 'auto/gpt-6.2-astra', modelingPreset: 'architecture-imaging-modeler', blenderExecutable: 'blender', modelingTimeoutMs: 1200000, maxModelObjects: 300, maxModelPhotos: 6, maxModelStoreys: 200, maxModelCoordinate: 100000, maxModelBytes: 256 * 1024 * 1024, maxAssets: 50, maxPromptLength: 5000, previewResolution: 1024, previewSamples: 32, maxProjects: 100, maxPhotos: 300,
   curveSegments: 96, roofProfileSegments: 8, edgeBevelMillimeters: 5, edgeBevelSegments: 2, textureResolution: 256, maxGeometryCells: 500000, maxEditContextBytes: 196608, maxExpandedObjects: 2000, maxRepeatCount: 256, maxModelOpenings: 128, maxMaterialVariants: 24,
   maxImageBytes: 32 * 1024 * 1024, maxProjectBytes: 1024 * 1024 * 1024, probeTimeoutMs: 15000,
   maxLogBytes: 65536, maxLogLines: 150, jobTimeoutMs: 30 * 60 * 1000, killGraceMs: 3000,
-  minPhotos: 3, maxJobs: 20, maxThreads: 4, maxImageSize: 2000, maxPreviewBytes: 50 * 1024 * 1024 })
+  minPhotos: 3, maxJobs: 0, maxThreads: 4, maxImageSize: 2000, maxPreviewBytes: 50 * 1024 * 1024 })
 
 /** Operation error whose code is translated by the workbench. */
 export class ImagingError extends Error {
@@ -85,12 +85,13 @@ export function createImagingService(config) {
     maxCadFaces: config.maxCadFaces ?? defaults.maxCadFaces,
   }
   if (typeof resolved.root !== 'string' || !isAbsolute(resolved.root)
+    || typeof resolved.preferredModel !== 'string' || !resolved.preferredModel.trim()
     || typeof resolved.modelingPreset !== 'string' || !resolved.modelingPreset.trim()
     || typeof resolved.blenderExecutable !== 'string' || !resolved.blenderExecutable.trim()
     || typeof resolved.odaExecutable !== 'string' || !resolved.odaExecutable.trim()
     || typeof resolved.colmapExecutable !== 'string' || !resolved.colmapExecutable.trim()) throw new ImagingError('INVALID_CONFIGURATION')
   for (const key of Object.keys(defaults).filter(key => typeof defaults[key] === 'number')) {
-    if (!Number.isSafeInteger(resolved[key]) || resolved[key] <= 0) throw new ImagingError('INVALID_CONFIGURATION')
+    if (!Number.isSafeInteger(resolved[key]) || resolved[key] < (key === 'maxJobs' ? 0 : 1)) throw new ImagingError('INVALID_CONFIGURATION')
   }
   if (resolved.curveSegments < 12 || resolved.curveSegments > 512 || resolved.textureResolution > 1024) throw new ImagingError('INVALID_CONFIGURATION')
   if (resolved.roofProfileSegments > 16 || resolved.edgeBevelSegments > 4 || resolved.edgeBevelMillimeters > 100) throw new ImagingError('INVALID_CONFIGURATION')
@@ -346,7 +347,7 @@ class ImagingService {
       if (this.unsaved.has(projectId)) throw new ImagingError('SAVE_FAILED', 409)
       const { project, folder } = await this.readProject(projectId)
       if (project.photos.length < this.config.minPhotos) throw new ImagingError('MORE_PHOTOS_REQUIRED')
-      if (project.jobs.length >= this.config.maxJobs) throw new ImagingError('JOB_LIMIT')
+      if (this.config.maxJobs && project.jobs.length >= this.config.maxJobs) throw new ImagingError('JOB_LIMIT')
       const job = { id: randomUUID(), status: 'queued', stage: 'queued', completedSteps: 0, totalSteps: 4,
         startedAt: new Date().toISOString(), logs: [], artifacts: [], mode: 'sparse-cpu', photoCount: project.photos.length }
       const run = join(await this.childDirectory(folder, 'jobs'), job.id)
@@ -468,7 +469,7 @@ class ImagingService {
       if (this.active) throw new ImagingError('JOB_BUSY', 409)
       if (this.unsaved.has(projectId)) throw new ImagingError('SAVE_FAILED', 409)
       const { project, folder } = await this.readProject(projectId)
-      if (project.jobs.length >= this.config.maxJobs) throw new ImagingError('JOB_LIMIT')
+      if (this.config.maxJobs && project.jobs.length >= this.config.maxJobs) throw new ImagingError('JOB_LIMIT')
       const job = { id: randomUUID(), kind, inputs, status: 'queued', stage: kind, completedSteps: 0,
         totalSteps: 1, startedAt: new Date().toISOString(), logs: [], artifacts: [] }
       const run = join(await this.childDirectory(folder, 'jobs'), job.id)

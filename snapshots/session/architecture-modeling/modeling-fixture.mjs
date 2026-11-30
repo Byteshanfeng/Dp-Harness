@@ -6,7 +6,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { createHash } from 'node:crypto'
 import { buildingToolOptions } from '../../../local-plugins/dsh-architecture-imaging/modeling.mjs'
 import { defaults } from '../../../local-plugins/dsh-architecture-imaging/service.mjs'
-import {designPrompt,designInputPolicy} from '../../../local-plugins/dsh-architecture-imaging/design.mjs'
+import {designPrompt,designInputPolicy,photoCompletionBrief} from '../../../local-plugins/dsh-architecture-imaging/design.mjs'
 
 /** Fixture plugin identity. */
 export const name = 'architecture-modeling-fixture'
@@ -25,7 +25,7 @@ export function apply(ctx,config) {
     const baseObjects=editing?JSON.parse(await readFile(new URL('../architecture-editing/base-scene.json',import.meta.url),'utf8')):undefined
     const image=await readFile(new URL('./reference.png',import.meta.url))
     const attachment=await ctx.attachments.saveImage({data:image,mediaType:'image/png',name:'facade.png'})
-    agent.ctx.on('agent/pre-step',async({messages,step},next)=>{if(step===1)messages.push(createUserMessage({content:editing?[{type:'text',text:'Original editable scene: '+JSON.stringify(baseObjects)}]:[...(config?.planShape?[{type:'text',text:designPrompt({planShape:config.planShape})}]:[]),{type:'image',attachment}],source:{kind:'user'}}));return next()})
+    agent.ctx.on('agent/pre-step',async({messages,step},next)=>{if(step===1)messages.push(createUserMessage({content:editing?[{type:'text',text:'Original editable scene: '+JSON.stringify(baseObjects)}]:[...(config?.planShape?[{type:'text',text:photoCompletionBrief(1)+designPrompt({planShape:config.planShape})}]:[]),{type:'image',attachment}],source:{kind:'user'}}));return next()})
     let submitted=false
     const active={run,job:{},abort:new AbortController()}
     const service={

@@ -1,8 +1,8 @@
 /** Bounded architectural parts and version-preserving edits accepted from model tool JSON. */
 import { ImagingError } from './service.mjs'
 
-const primitives=new Set(['box','wall','cylinder','gable_roof','hip_roof','ring_wall','ring_slab','ring_roof'])
-const materials=new Set(['plain','earth','stone','wood','tile','plaster','concrete','glass','metal'])
+const primitives=new Set(['box','wall','cylinder','ellipsoid','window_frame','gable_roof','hip_roof','ring_wall','ring_slab','ring_roof'])
+const materials=new Set(['plain','earth','stone','wood','tile','plaster','concrete','glass','metal','photovoltaic'])
 const invalid=(field='objects',requirement='must contain valid named parts')=>{
   const error=new ImagingError('MODELING_OBJECTS_INVALID')
   error.field=field;error.requirement=requirement
@@ -51,6 +51,16 @@ export function validateParts(value,limits){
       part.material=item.material
     }
     for(const key of ['roughness','metallic','opacity'])if(item[key]!==undefined)part[key]=number(item[key],0,1,`${path}.${key}`)
+    if(part.material==='photovoltaic'&&part.opacity!==undefined&&part.opacity!==1)invalid(`${path}.opacity`,'must be 1 for an opaque photovoltaic panel')
+    if(item.windowLight!==undefined){
+      const light=item.windowLight, field=`${path}.windowLight`
+      if(item.primitive!=='box'||item.material!=='glass'||!light||typeof light!=='object')invalid(field,'requires a box glass pane and an object with coverage, bayWidth and floorHeight')
+      part.windowLight={
+        coverage:number(light.coverage,0,1,`${field}.coverage`),
+        bayWidth:number(light.bayWidth,.1,limits.maxModelCoordinate,`${field}.bayWidth`),
+        floorHeight:number(light.floorHeight,.1,limits.maxModelCoordinate,`${field}.floorHeight`),
+      }
+    }
     if(item.primitive.startsWith('ring_')){
       part.thickness=number(item.thickness,Number.MIN_VALUE,Math.min(size[0],size[1])*.499,`${path}.thickness`)
       part.startAngle=number(item.startAngle??0,-360,360,`${path}.startAngle`);part.sweepAngle=number(item.sweepAngle??360,.1,360,`${path}.sweepAngle`)
@@ -93,6 +103,17 @@ export function validateParts(value,limits){
         })
       }
     }else if(item.openings!==undefined||item.thickness!==undefined)invalid(path,'must omit openings and thickness for non-wall primitives')
+    if(item.primitive==='window_frame'){
+      for(const key of ['columns','rows']){
+        const n=number(item[key]??1,1,limits.maxModelOpenings,`${path}.${key}`)
+        if(!Number.isSafeInteger(n))invalid(`${path}.${key}`,'must be an integer pane count')
+        part[key]=n
+      }
+      if(part.columns*part.rows>limits.maxModelOpenings)invalid(path,`must contain at most ${limits.maxModelOpenings} panes per frame`)
+      const maxWidth=Math.min(size[0]/(part.columns+1),size[2]/(part.rows+1))
+      part.frameWidth=number(item.frameWidth,Number.MIN_VALUE,maxWidth,`${path}.frameWidth`)
+      if(part.frameWidth>=maxWidth)invalid(`${path}.frameWidth`,'must leave clear space in every pane')
+    }
     if(item.primitive==='hip_roof'){
       part.roofThickness=number(item.roofThickness??Math.min(.15,size[2]*.15),Number.MIN_VALUE,size[2]*.49,`${path}.roofThickness`)
       part.ridgeLength=number(item.ridgeLength??Math.min(size[0]*.999,Math.max(0,size[0]-size[1])),0,size[0]*.999,`${path}.ridgeLength`)
@@ -121,9 +142,11 @@ export function validateParts(value,limits){
     const openings=part.openings?.reduce((sum,opening)=>sum+opening.count,0)??0
     if(part.primitive==='ring_roof'&&part.roofCurve>0)cells+=limits.curveSegments*(4*(limits.roofProfileSegments??8)+2)
     else if(part.primitive.startsWith('ring_'))cells+=(limits.curveSegments+openings*2)*(openings*2+1)
+    else if(part.primitive==='window_frame')cells+=(2*part.columns+1)*(2*part.rows+1)*(1+2*(limits.edgeBevelSegments??0))
     else if(part.primitive==='wall')cells+=(openings*2+1)**2*(1+2*(limits.edgeBevelSegments??0))
+    else if(part.primitive==='ellipsoid')cells+=128
     else cells+=32
-    if(part.material&&part.material!=='plain')variants.add(JSON.stringify([part.material,part.color,part.roughness,part.metallic,part.opacity]))
+    if(part.material&&part.material!=='plain')variants.add(JSON.stringify([part.material,part.color,part.roughness,part.metallic,part.opacity,part.windowLight?.coverage]))
   }
   if(variants.size>(limits.maxMaterialVariants??24))invalid('objects.material',`must use at most ${limits.maxMaterialVariants??24} textured material variants; reuse colors and material settings`)
   if(cells>(limits.maxGeometryCells??500000))invalid('objects.openings',`must stay within ${limits.maxGeometryCells??500000} geometry cells; reduce repeated openings or split the affected walls`)

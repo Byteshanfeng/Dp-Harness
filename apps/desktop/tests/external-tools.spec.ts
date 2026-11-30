@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync,
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { externalToolsEnvironment, externalToolsResourceDirectory } from '../src/external-tools.ts'
+import { externalToolsEnvironment, externalToolsResourceDirectory, installedFreeCadEnvironment } from '../src/external-tools.ts'
 import { stageExternalTools } from '../scripts/stage-external-tools.ts'
 
 const roots: string[] = []
@@ -79,4 +79,16 @@ it('rejects cyclic directory links before copying executable resources', async (
 it('rejects a staging destination inside its own input distribution', async () => {
   const source = fixture()
   await expect(stageExternalTools(source, join(source, 'nested'), process)).rejects.toThrow('outside the source directory')
+})
+
+it('discovers optional FreeCAD after installation and preserves a selected console', () => {
+  const applications = fixture()
+  const bin = join(applications, 'FreeCAD.app', 'Contents', 'Resources', 'bin')
+  const environment = { PATH: '/system/bin' }
+  expect(installedFreeCadEnvironment(environment, [applications])).toBe(environment)
+  mkdirSync(bin, { recursive: true })
+  const binary = join(bin, 'freecadcmd')
+  writeFileSync(binary, '', { mode: 0o755 })
+  expect(installedFreeCadEnvironment(environment, [applications]).FREECAD_BIN).toBe(binary)
+  expect(installedFreeCadEnvironment({ FREECAD_BIN: '/explicit' }, [applications]).FREECAD_BIN).toBe('/explicit')
 })

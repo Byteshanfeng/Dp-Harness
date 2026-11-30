@@ -89,12 +89,26 @@ test('Apple silicon exports a component mesh using only the bundled DWG engine',
  const {project,workflow,service} = await setup(t)
  service.config.blenderExecutable = process.env.DSH_BLENDER_EXE
  service.config.odaExecutable = '/missing-turing-test/ODAFileConverter'
- const asset = await workflow.addAsset(project.id, 'model', 'triangle.obj', [Buffer.from('o Triangle\nv 0 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 3\n')])
+ const asset = await workflow.addAsset(project.id, 'model', 'triangle.obj', [Buffer.from('o 屋顶/屋脊\nv 0 0 0\nv 2 0 0\nv 0 1 0\nf 1 2 3\n')])
  await workflow.cad(project.id, {format:'dwg',source:{kind:'asset',id:asset.assets[0].id}})
  await service.active.promise
  const job = (await service.snapshot(project.id)).jobs.at(-1)
  assert.equal(job.status, 'completed', job.error)
  assert.equal(job.summary.dwgEngine, 'ACadSharp')
+ assert.equal(job.summary.layerNaming,'component')
+ assert.deepEqual(Object.keys(job.summary.layers),['M-屋顶_屋脊'])
  const output = await service.file(project.id,'artifact',job.id,'model.dwg')
  assert.equal(Buffer.from(await output.arrayBuffer()).subarray(0,6).toString(), 'AC1032')
+})
+
+test('the default keeps completed history beyond twenty jobs and an explicit project cap still applies',async t=>{
+ const {service,project}=await setup(t)
+ const operation=async()=>({files:[],summary:{}})
+ for(let i=0;i<21;i++){
+  await service.startTask(project.id,'cad',{},operation)
+  await service.active.promise
+ }
+ assert.equal((await service.snapshot(project.id)).jobs.length,21)
+ service.config.maxJobs=21
+ await assert.rejects(service.startTask(project.id,'cad',{},operation),{code:'JOB_LIMIT'})
 })

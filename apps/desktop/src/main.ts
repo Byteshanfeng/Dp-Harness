@@ -66,7 +66,7 @@ import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { readDesktopDistribution } from './distribution.ts'
-import { externalToolsEnvironment, externalToolsResourceDirectory } from './external-tools.ts'
+import { externalToolsEnvironment, externalToolsResourceDirectory, installedFreeCadEnvironment } from './external-tools.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
 import { installDesktopShortcuts } from './keyboard.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
@@ -398,6 +398,9 @@ async function main(): Promise<void> {
   let hostEnvironment: NodeJS.ProcessEnv = process.env
   const prepareHostEnvironment = async (): Promise<void> => {
     hostEnvironment = externalToolsEnvironment(externalToolsResourceDirectory(resources.dsh), await loginShell)
+    if (process.platform === 'darwin' && distribution.bundles.includes('dsh-architecture-desktop')) {
+      hostEnvironment = installedFreeCadEnvironment(hostEnvironment, [join(app.getPath('home'), 'Applications'), '/Applications'])
+    }
   }
   let quitting = false
   let startup: Promise<void> | undefined

@@ -181,6 +181,8 @@ test('photo-led buildings dispatch without invented dimensions and save only the
  const spec=JSON.parse(await readFile(join(folder,'jobs',job.id,'scene-spec.json'),'utf8'))
  assert.deepEqual(spec.requested,{planShape:'reference'})
  assert.match(h.messages[0].content[0].text,/建筑形态按图片和设计要求判断/)
+ assert.match(h.messages[0].content[0].text,/被遮挡或完全未知.*建成可编辑构件/)
+ assert.match(h.messages[0].content[0].text,/区分内外侧开窗/)
  assert.match(h.sections.get('tool:architecture-design-inputs').text,/不需要.*再次请求确认/)
  assert.doesNotMatch(h.messages[0].content[0].text,/主体长度 12 米，宽度 8 米/)
 })
@@ -297,7 +299,7 @@ test('selected photographs become durable image blocks in the modeling Session w
  assert.equal(h.messages[0].content[1].type,'image')
  assert.equal(h.messages[0].content[1].attachment.name,'facade.png')
  assert.match(h.messages[0].content[0].text,/1 张建筑图片/)
- assert.match(h.messages[0].content[0].text,/分清图片可见特征和推测部分/)
+ assert.match(h.messages[0].content[0].text,/照片可见的依据、哪些部位据此补建/)
  assert.equal(job.inputs.photos[0].sha256,updated.photos[0].sha256)
  assert.equal(job.inputs.model.model,'configured-chat')
 })
@@ -339,6 +341,7 @@ test('saved scene parts rebuild into a new task without sending another model re
  await h.modeling.generate(h.project.id,brief);await h.service.active.promise
  const source=(await h.service.snapshot(h.project.id)).jobs.at(-1)
  h.setProcessFailure(false)
+ assert.equal(await h.modeling.canRetry(h.project.id,source.id),true)
  await h.modeling.retry(h.project.id,source.id);await h.service.active.promise
  const jobs=(await h.service.snapshot(h.project.id)).jobs,retry=jobs.at(-1)
  assert.equal(jobs[0].status,'failed');assert.equal(jobs[0].id,source.id)
@@ -354,8 +357,10 @@ test('missing or malformed saved scenes reject recovery without dispatching a mo
  const source=(await h.service.snapshot(h.project.id)).jobs.at(-1)
  const spec=join(h.directory,'.architecture-imaging',h.project.id,'jobs',source.id,'scene-spec.json')
  await writeFile(spec,JSON.stringify({objects:[]}))
+ assert.equal(await h.modeling.canRetry(h.project.id,source.id),false)
  await assert.rejects(h.modeling.retry(h.project.id,source.id),{code:'MODELING_OBJECTS_INVALID'})
  await rm(spec)
+ assert.equal(await h.modeling.canRetry(h.project.id,source.id),false)
  await assert.rejects(h.modeling.retry(h.project.id,source.id),{code:'MODEL_RETRY_UNAVAILABLE'})
  assert.equal(h.messages.length,1);assert.equal((await h.service.snapshot(h.project.id)).jobs.length,1)
 })
@@ -380,4 +385,24 @@ test('unknown model choices reject before creating a modeling Session',async t=>
   await assert.rejects(h.modeling.generate(h.project.id,{...brief,modelSelection}),{code:'MODELING_MODEL_INVALID'})
  }
  assert.equal(h.messages.length,0);assert.equal(h.calls.length,0)
+})
+
+test('photo modeling prefers the available Astra proxy and honors a manual override',async t=>{
+ const h=await setup(t)
+ const llm=h.ctx.get('llm'),listModels=llm.listModels.bind(llm)
+ const astra={provider:'alternate',model:'auto/gpt-6.2-astra'}
+ llm.listModels=async provider=>[
+  ...await listModels(provider),
+  {id:astra.model,name:'GPT-6.2 Astra',inputModalities:provider==='alternate'?['text','image']:['text']}
+ ]
+ assert.deepEqual((await h.modeling.inventory()).defaultSelection,astra)
+ const photos=[(await h.service.addPhoto(h.project.id,'front.png',[png])).photos[0].id]
+ await h.modeling.generate(h.project.id,{...brief,photos})
+ await h.service.active.promise
+ assert.deepEqual((await h.service.snapshot(h.project.id)).jobs.at(-1).inputs.model,astra)
+ const manual={provider:'test',model:'configured-chat'}
+ await h.modeling.generate(h.project.id,{...brief,photos,modelSelection:manual})
+ await h.service.active.promise
+ assert.deepEqual((await h.service.snapshot(h.project.id)).jobs.at(-1).inputs.model,manual)
+ assert.deepEqual(h.ctx.get('agentDefaultModel').currentSelection(),manual)
 })

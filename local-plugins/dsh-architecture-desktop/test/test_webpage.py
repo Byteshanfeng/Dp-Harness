@@ -57,6 +57,227 @@ class WebpageTests(unittest.TestCase):
     def build(self):
         return self.command("build_package.py", self.work, "--out", self.output, "--name", "资料包")
 
+    def test_note_share_keeps_short_paragraphs_and_only_the_requested_album(self):
+        from unittest.mock import patch
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        key = "0123456789abcdef01234567"
+        note_url = "https://www.xiaohongshu.com/explore/" + key
+        album = [{"urlDefault": "https://example.test/second"}, {"urlDefault": "https://example.test/first"}]
+        body = {"noteId": key, "title": "蛋糕", "desc": "好吃！\n\n一起吃 #甜点[话题]#", "user": {"nickname": "作者"}, "imageList": album}
+        data = {"note": {"noteDetailMap": {"other": {"note": {"desc": "推荐"}}, key: {"note": body}}}}
+        source = "<html>" + " " * 500 + "<script>window.__INITIAL_STATE__=" + json.dumps(data) + ";</script></html>"
+        def curl(args, **kwargs):
+            self.assertIn("Mobile", args[args.index("-A") + 1])
+            target = Path(args[args.index("-o") + 1])
+            if "-w" in args:
+                target.write_text(source)
+                return subprocess.CompletedProcess(args, 0, "200 " + note_url)
+            target.write_bytes(picture)
+            return subprocess.CompletedProcess(args, 0, b"Content-Type: image/png")
+        picture = png()
+        with patch("subprocess.run", side_effect=curl), patch.object(sys, "argv", ["scrape", "https://xhslink.com/a/example", "--work-dir", str(self.work)]):
+            scraper["main"]()
+        content = json.loads((self.work / "content.json").read_text())
+        self.assertEqual(content["title"], "蛋糕")
+        self.assertEqual(content["extra_text"], "作者：作者")
+        self.assertEqual([b["text"] for b in content["blocks"] if b["type"] == "text"], ["好吃！", "一起吃 #甜点"])
+        self.assertEqual([m["src"] for m in content["images"]], [m["urlDefault"] for m in album])
+        self.translation(["好吃！", "一起吃 #甜点"])
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        built = json.loads(result.stdout)
+        md = Path(built["markdown"]).read_text(encoding="utf-8")
+        self.assertNotIn("---\n\n---", md)
+        self.assertNotIn("交付物中的中文图注", md)
+        with zipfile.ZipFile(built["zip"]) as archive:
+            self.assertEqual(sum(name.endswith(".png") for name in archive.namelist()), 2)
+        for requested, effective in [(key, "https://www.xiaohongshu.com/login"), ("0"*24, note_url)]:
+            with self.assertRaises(SystemExit) as error:
+                scraper["note_content"](source, scraper["Tree"](), requested, effective)
+            self.assertEqual(error.exception.code, 42)
+
+    def test_mobile_share_matches_note_id_and_upgrades_album_links(self):
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        key = "0123456789abcdef01234567"
+        link = "https://www.xiaohongshu.com/discovery/item/" + key
+        original = "http://sns-webpic-qc.xhscdn.com/album/photo?size=2"
+        note = {"noteId": key, "desc": "分享正文", "user": {"nickName": "作者"},
+                "imageList": [{"url": original}, {"url": original.replace("http:", "https:")}]}
+        def page():
+            state = {"noteData": {"data": {"noteData": note}}}
+            return "<script>window.__INITIAL_STATE__=" + json.dumps(state) + ";</script>"
+        result = scraper["note_content"](page(), scraper["Tree"](), key, link)
+        self.assertEqual(result, note)
+        self.assertEqual([u for u, _ in scraper["note_images"](result, link)],
+                         [original.replace("http:", "https:")])
+        note["noteId"] = "0" * 24
+        with self.assertRaises(SystemExit) as error:
+            scraper["note_content"](page(), scraper["Tree"](), key, link)
+        self.assertEqual(error.exception.code, 42)
+
+    def test_share_text_yields_its_single_note_link(self):
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        link = "https://www.xiaohongshu.com/discovery/item/0123456789abcdef01234567?source=webshare&xsec_token=AB4R-x_y=&xsec_source=pc_share"
+        share = "15 【上班了想辞职 - skylii | 小红书 - 你的生活兴趣社区】 😆 mEzBaVv2Z1ispp1 😆 " + link
+        self.assertEqual(scraper["share_address"](share), link)
+        self.assertEqual(scraper["share_address"]("复制打开 " + link + "，"), link)
+        self.assertEqual(scraper["share_address"]("  https://example.test/page  "), "https://example.test/page")
+        for rejected in ["分享 https://xhslink.com/a/one https://xhslink.com/a/two", "看看 https://example.test/page", "没有链接 的文字"]:
+            with self.assertRaises(SystemExit) as error:
+                scraper["share_address"](rejected)
+            self.assertIsInstance(error.exception.code, str)
+        result = self.command("prepare_page.py", "分享 https://xhslink.com/a/one https://xhslink.com/a/two", "--work-root", self.work)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("single note link", result.stderr)
+        self.assertFalse(self.work.exists() and any(self.work.iterdir()))
+
+    def test_app_only_mobile_redirect_falls_back_to_desktop_note_store(self):
+        from unittest.mock import patch
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        key = "0123456789abcdef01234567"
+        note_url = "https://www.xiaohongshu.com/discovery/item/" + key
+        redirect = "https://www.xiaohongshu.com/404/sec_example"
+        mobile_page = "<html>" + " " * 500 + '<div class="desc">当前内容仅支持在小红书 APP 内查看</div></html>'
+        body = {"noteId": key, "title": "桌面回退", "desc": "成功提取", "user": {"nickname": "作者"},
+                "imageList": [{"urlDefault": "https://example.test/photo"}]}
+        desktop_page = "<html>" + " " * 500 + "<script>window.__INITIAL_STATE__=" + json.dumps(
+            {"note": {"noteDetailMap": {key: {"note": body}}}}
+        ) + ";</script></html>"
+        picture = png()
+        calls = []
+        def curl(args, **kwargs):
+            target = Path(args[args.index("-o") + 1])
+            if "-w" in args:
+                ua = args[args.index("-A") + 1]
+                calls.append(ua)
+                if "Mobile" in ua:
+                    target.write_text(mobile_page)
+                    return subprocess.CompletedProcess(args, 0, "200 " + redirect)
+                self.assertIn("Accept-Encoding: gzip, deflate, br", args)
+                target.write_text(desktop_page)
+                return subprocess.CompletedProcess(args, 0, "200 " + note_url)
+            target.write_bytes(picture)
+            return subprocess.CompletedProcess(args, 0, b"Content-Type: image/png")
+        with patch("subprocess.run", side_effect=curl), patch.dict(scraper["main"].__globals__, {"xhs_guest_cookie": lambda refresh=False: ""}), patch.object(sys, "argv", ["scrape", note_url, "--work-dir", str(self.work)]):
+            scraper["main"]()
+        self.assertEqual(len(calls), 2)
+        content = json.loads((self.work / "content.json").read_text())
+        self.assertEqual(content["title"], "桌面回退")
+        self.assertEqual(content["xiaohongshu_note_id"], key)
+
+    def test_app_only_desktop_redirect_falls_back_to_anonymous_guest_cookie(self):
+        from unittest.mock import patch
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        key = "0123456789abcdef01234567"
+        note_url = "https://www.xiaohongshu.com/discovery/item/" + key
+        redirect = "https://www.xiaohongshu.com/404/sec_example"
+        mobile_page = "<html>" + " " * 500 + '<div class="desc">当前内容仅支持在小红书 APP 内查看</div></html>'
+        empty_desktop = "<html>" + " " * 500 + "<title>小红书 - 你访问的页面不见了</title></html>"
+        body = {"noteId": key, "title": "访客凭证回退", "desc": "成功提取", "user": {"nickname": "作者"},
+                "imageList": [{"urlDefault": "https://example.test/photo"}]}
+        guest_desktop = "<html>" + " " * 500 + "<script>window.__INITIAL_STATE__=" + json.dumps(
+            {"note": {"noteDetailMap": {key: {"note": body}}}}
+        ) + ";</script></html>"
+        picture = png()
+        def curl(args, **kwargs):
+            target = Path(args[args.index("-o") + 1])
+            if "-w" in args:
+                ua = args[args.index("-A") + 1]
+                if "Mobile" in ua:
+                    target.write_text(mobile_page)
+                    return subprocess.CompletedProcess(args, 0, "200 " + redirect)
+                if "-b" in args:
+                    self.assertEqual(args[args.index("-b") + 1], "web_session=guest123")
+                    target.write_text(guest_desktop)
+                    return subprocess.CompletedProcess(args, 0, "200 " + note_url)
+                target.write_text(empty_desktop)
+                return subprocess.CompletedProcess(args, 0, "200 https://www.xiaohongshu.com/404?errorCode=-510001")
+            target.write_bytes(picture)
+            return subprocess.CompletedProcess(args, 0, b"Content-Type: image/png")
+        with patch("subprocess.run", side_effect=curl), patch.dict(scraper["main"].__globals__, {"xhs_guest_cookie": lambda refresh=False: "web_session=guest123"}), patch.object(sys, "argv", ["scrape", note_url, "--work-dir", str(self.work)]):
+            scraper["main"]()
+        content = json.loads((self.work / "content.json").read_text())
+        self.assertEqual(content["title"], "访客凭证回退")
+
+    def test_video_note_downloads_mp4_and_renders_video_player(self):
+        from unittest.mock import patch
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        key = "0123456789abcdef01234567"
+        note_url = "https://www.xiaohongshu.com/explore/" + key
+        stream_url = "http://sns-video-v6.xhscdn.com/stream/110/258/clip.mp4?sign=abc"
+        cover_url = "https://sns-webpic-qc.xhscdn.com/cover.jpg"
+        body = {
+            "noteId": key, "type": "video", "title": "",
+            "desc": "小猫打哈欠太可爱了\n#萌宠[话题]#",
+            "user": {"nickname": "铲屎官"},
+            "imageList": [{"urlDefault": cover_url}],
+            "video": {"media": {"stream": {"h264": [{"masterUrl": stream_url}]}}},
+        }
+        source = "<html>" + " " * 500 + "<script>window.__INITIAL_STATE__=" + json.dumps(
+            {"note": {"noteDetailMap": {key: {"note": body}}}}
+        ) + ";</script></html>"
+        mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 4000
+        picture = png()
+        def curl(args, **kwargs):
+            target = Path(args[args.index("-o") + 1])
+            if "-w" in args:
+                target.write_text(source)
+                return subprocess.CompletedProcess(args, 0, "200 " + note_url)
+            url_arg = args[args.index("-o") - 1]
+            if ".mp4" in url_arg:
+                self.assertTrue(url_arg.startswith("https://"))
+                target.write_bytes(mp4_bytes)
+                return subprocess.CompletedProcess(args, 0, b"Content-Type: video/mp4")
+            target.write_bytes(picture)
+            return subprocess.CompletedProcess(args, 0, b"Content-Type: image/png")
+        with patch("subprocess.run", side_effect=curl), patch.object(sys, "argv", ["scrape", note_url, "--work-dir", str(self.work)]):
+            scraper["main"]()
+        content = json.loads((self.work / "content.json").read_text())
+        self.assertEqual(content["title"], "小猫打哈欠太可爱了")
+        self.assertEqual([m["file"] for m in content["images"]], ["01.mp4", "02.png"])
+        self.translation(["小猫打哈欠太可爱了", "#萌宠"])
+        built = self.build()
+        self.assertEqual(built.returncode, 0, built.stderr)
+        data = json.loads(built.stdout)
+        html_doc = Path(data["html"]).read_text(encoding="utf-8")
+        md_doc = Path(data["markdown"]).read_text(encoding="utf-8")
+        self.assertIn('<video src="images/01.mp4" controls', html_doc)
+        self.assertIn('<video src="images/01.mp4" controls', md_doc)
+
+    def test_app_only_notice_on_note_or_redirect(self):
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        key = "0123456789abcdef01234567"
+        source = '<div class="desc">当前内容仅支持在小红书 APP 内查看</div>'
+        tree = scraper["Tree"]()
+        tree.feed(source)
+        for path in ("/explore/" + key, "/404/sec_example"):
+            with self.assertRaises(SystemExit) as error:
+                scraper["note_content"](source, tree, key, "https://www.xiaohongshu.com" + path)
+            self.assertEqual(error.exception.code, 43)
+
+    def test_login_and_security_redirects_report_restricted_notes(self):
+        import contextlib
+        import io
+        import runpy
+        scraper = runpy.run_path(str(SCRIPTS / "scrape_page.py"))
+        key = "0123456789abcdef01234567"
+        cases = [("https://www.xiaohongshu.com/login?redirectPath=x", "登录或安全验证"),
+                 ("https://www.xiaohongshu.com/404/sec_KXaU?source=xhs_sec_server", "登录或安全验证"),
+                 ("https://www.xiaohongshu.com/explore/" + key, "未获取到小红书笔记")]
+        for effective, message in cases:
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+                scraper["note_content"]("<html></html>", scraper["Tree"](), key, effective)
+            self.assertEqual(error.exception.code, 42)
+            self.assertIn(message, stderr.getvalue())
+
     def test_scrapes_images_and_builds_an_offline_archive(self):
         site = self.root / "site"
         site.mkdir()
@@ -68,10 +289,13 @@ class WebpageTests(unittest.TestCase):
             '<img src="missing.png"><img src="site-icon.png">'
             '<p>Courtyard image follows this caption.</p><img src="photo.png" alt="Courtyard">'
             '<p>A separate view of the facade follows.</p><img src="photo.png">'
-            '<img src="facade.png" alt="Facade"></article></html>'
+            '<img src="facade.png" alt="Facade">'
+            '<section class="swiper related_swiper"><a href="/other"><p>Another project.</p>'
+            '<img src="other.png"></a></section></article></html>'
         )
         (site / "index.html").write_text(page, encoding="utf-8")
         (site / "facade.png").write_bytes(image)
+        (site / "other.png").write_bytes(image)
         handler = functools.partial(Handler, directory=str(site))
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         thread = threading.Thread(target=server.serve_forever)
@@ -122,6 +346,28 @@ class WebpageTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("HTTP 404", result.stderr)
         self.assertFalse((self.work / "content.json").exists())
+
+    def test_body_labels_follow_the_delivered_paragraphs_in_both_formats(self):
+        self.fixture()
+        path = self.work / "content.json"
+        content = json.loads(path.read_text())
+        for source, delivered, heading, appendix in [
+            (["庭院里有一棵树。"], ["庭院里有一棵树。"], "正文（原文）", False),
+            (["A courtyard."], ["一座庭院。"], "正文（中文译文）", True),
+            (["庭院。", "A garden."], ["庭院。", "一座花园。"], "正文（原文与译文）", True),
+            ([], [], "正文", False),
+        ]:
+            with self.subTest(heading=heading):
+                content["blocks"] = [{"type": "text", "text": text} for text in source]
+                path.write_text(json.dumps(content))
+                self.translation(delivered)
+                result = self.build()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                data = json.loads(result.stdout)
+                self.assertIn("<h2>" + heading + "</h2>", Path(data["html"]).read_text())
+                md = Path(data["markdown"]).read_text()
+                self.assertIn("## " + heading + "\n", md)
+                self.assertEqual("## 附：原文" in md, appendix)
 
     def test_rejects_a_translation_that_drops_a_paragraph(self):
         self.fixture()

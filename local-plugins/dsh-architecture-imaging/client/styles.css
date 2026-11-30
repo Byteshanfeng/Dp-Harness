@@ -41,3 +41,6 @@ body[data-ds-dark-theme] .ai-root{--ai-bg:#181b22;--ai-card:#222630;--ai-ink:#e4
 @keyframes ai-phase-scan { to { transform: translateX(150%); } }
 .ai-progress-controls { margin-top: 16px; justify-content: flex-end; }
 [data-platform='darwin'] .ai-header { padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px)); }
+.ai-static-model{min-height:0;overflow:auto}.ai-static-model p{font-size:13px}
+.ai-task-feedback{display:grid;justify-items:start;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid var(--ai-line)}
+.ai-task-feedback p{margin:0}.ai-task-feedback button{max-width:100%;white-space:normal;overflow-wrap:anywhere}

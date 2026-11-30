@@ -11,12 +11,13 @@ export const name = 'architecture-imaging'
 export const inject = ['connection']
 /** Deployment-specific process, storage, and upload limits. */
 export const Config = z.object({
+  preferredModel: z.string().default(defaults.preferredModel),
   modelingPreset: z.string().default(defaults.modelingPreset),
   root: z.string().required(), colmapExecutable: z.string().default(defaults.colmapExecutable),
   odaExecutable: z.string().default(defaults.odaExecutable),
   blenderExecutable: z.string().default(defaults.blenderExecutable),
   ...Object.fromEntries(Object.entries(defaults).filter(([, value]) => typeof value === 'number')
-    .map(([key, value]) => [key, ['maxCadFaces','maxDwgFaces'].includes(key) ? z.number().min(1) : z.number().min(1).default(value)])),
+    .map(([key, value]) => [key, ['maxCadFaces','maxDwgFaces'].includes(key) ? z.number().min(1) : z.number().min(key === 'maxJobs' ? 0 : 1).default(value)])),
 })
 
 /**

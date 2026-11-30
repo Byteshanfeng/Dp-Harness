@@ -43,8 +43,11 @@ def ring_part(item, segments, profile_segments=8):
         else:
             profile = [(ix, iy, low), (mx, my, peak), (rx, ry, low),
                        (rx, ry, low - thickness), (mx, my, peak - thickness), (ix, iy, low - thickness)]
-        rows = [[vertex(x * math.cos(a), y * math.sin(a), z) for x, y, z in profile] for a in angles]
-        for a, b in zip(rows, rows[1:]):
+        rows = [[vertex(x * math.cos(a), y * math.sin(a), z) for x, y, z in profile]
+                for a in (angles[:-1] if full else angles)]
+        row_pairs = ([(rows[i], rows[(i + 1) % len(rows)]) for i in range(len(rows))]
+                     if full else list(zip(rows, rows[1:])))
+        for a, b in row_pairs:
             for j in range(len(profile)):
                 k = (j + 1) % len(profile)
                 faces.append((a[j], b[j], b[k], a[k]))
@@ -69,12 +72,15 @@ def ring_part(item, segments, profile_segments=8):
                 levels.extend((bottom, top))
         angles = sorted(set(round(a, 12) for a in angles))
         levels = sorted(set(round(z, 12) for z in levels))
-        columns = len(angles) - 1
-        occupied = [[not any(left < (a + b) * .5 < right and bottom < (z0 + z1) * .5 < top
+        if full and len(angles) > 1:
+            angles = angles[:-1]
+        columns = len(angles) if full else len(angles) - 1
+        angle_pairs = [(angles[j], angles[(j + 1) % columns] if full else angles[j + 1]) for j in range(columns)]
+        occupied = [[not any(left < (a + (b if b > a else b + math.tau)) * .5 < right and bottom < (z0 + z1) * .5 < top
                              for left, right, bottom, top in openings)
-                     for a, b in zip(angles, angles[1:])] for z0, z1 in zip(levels, levels[1:])]
+                     for a, b in angle_pairs] for z0, z1 in zip(levels, levels[1:])]
         for k, (z0, z1) in enumerate(zip(levels, levels[1:])):
-            for j, (a, b) in enumerate(zip(angles, angles[1:])):
+            for j, (a, b) in enumerate(angle_pairs):
                 if not occupied[k][j]:
                     continue
                 o0, o1, o2, o3 = point(a, False, z0), point(b, False, z0), point(b, False, z1), point(a, False, z1)
@@ -123,6 +129,29 @@ def hip_roof(item):
     return part
 
 
+def gable_roof(item):
+    """Build a closed two-slope gable roof shell with a recessed soffit and fascia edges."""
+    x, y, z = (value * .5 for value in item['size'])
+    thickness = item.get('roofThickness') or min(.18, z * .28)
+    low = -z + thickness
+    top_verts = [(-x, -y, low), (x, -y, low), (x, y, low), (-x, y, low), (-x, 0, z), (x, 0, z)]
+    bot_verts = [(vx, vy, vz - thickness) for vx, vy, vz in top_verts]
+    vertices = top_verts + bot_verts
+    faces = [
+        (0, 1, 5, 4), (2, 3, 4, 5),
+        (7, 6, 10, 11), (9, 8, 11, 10),
+        (0, 6, 7, 1), (2, 8, 9, 3),
+        (0, 4, 10, 6), (4, 3, 9, 10),
+        (1, 7, 11, 5), (5, 11, 8, 2),
+    ]
+    mesh = bpy.data.meshes.new(item['name'])
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    part = bpy.data.objects.new(item['name'], mesh)
+    bpy.context.collection.objects.link(part)
+    return part
+
+
 def wall_part(item):
     """Build a closed straight wall with through openings in local X/Z coordinates."""
     x, y, z = (value * .5 for value in item['size'])
@@ -140,6 +169,31 @@ def wall_part(item):
     occupied = [[not any(left < (a + b) * .5 < right and bottom < (lo + hi) * .5 < top
                          for left, right, bottom, top in cuts)
                  for a, b in zip(columns, columns[1:])] for lo, hi in zip(levels, levels[1:])]
+    return perforated_panel(item['name'], y, columns, levels, occupied)
+
+
+def window_frame(item):
+    """Build one closed perimeter with shared mullions around an evenly spaced pane grid."""
+    width, depth, height = item['size']
+    bar = item['frameWidth']
+
+    def boundaries(span, count):
+        clear = (span - (count + 1) * bar) / count
+        edges = [-span / 2]
+        for index in range(count):
+            start = -span / 2 + bar + index * (clear + bar)
+            edges.extend((start, start + clear))
+        return [*edges, span / 2]
+
+    columns = boundaries(width, item['columns'])
+    levels = boundaries(height, item['rows'])
+    occupied = [[j % 2 == 0 or k % 2 == 0 for j in range(len(columns) - 1)]
+                for k in range(len(levels) - 1)]
+    return perforated_panel(item['name'], depth / 2, columns, levels, occupied)
+
+
+def perforated_panel(name, y, columns, levels, occupied):
+    """Extrude occupied cells, sharing vertices and omitting internal faces."""
     vertices, faces, indices = [], [], {}
 
     def vertex(vx, vy, vz):
@@ -164,9 +218,9 @@ def wall_part(item):
                 faces.append((a, d, h, e))
             if j == len(occupied[k]) - 1 or not occupied[k][j + 1]:
                 faces.append((c, b, f, g))
-    mesh = bpy.data.meshes.new(item['name'])
+    mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
-    part = bpy.data.objects.new(item['name'], mesh)
+    part = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(part)
     return part

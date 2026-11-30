@@ -18,7 +18,7 @@ const SOURCES = [
   'vendor/external/dsh-cad', 'vendor/external/dsh-dwg-tools', 'vendor/external/dsh-blender-plugin',
   'local-plugins/dsh-architecture-bundle', 'local-plugins/dsh-architecture-imaging', 'vendor/external/dsh-media-desk',
   'vendor/external/billion-context',
-  'vendor/external/dsh-vision-router', 'local-plugins/dsh-architecture-desktop', 'local-plugins/dsh-webpage-package',
+  'vendor/external/dsh-vision-router', 'local-plugins/dsh-architecture-desktop', 'local-plugins/dsh-webpage-package', 'local-plugins/dsh-ai-link',
 ] as const
 
 /** Resolve an explicit product choice; typos must not silently create an ordinary installer.

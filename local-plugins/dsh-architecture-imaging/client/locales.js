@@ -1,5 +1,7 @@
 /** Copy owned by the single-page architecture workflow. */
 export const zh = {
+  staticPreview: '模型超过交互预览大小限制，当前显示静态视图。可下载完整模型',
+
   exportFormat: '导出格式', format_glb: 'GLB', format_obj: 'OBJ', format_blend: 'Blender', format_dwg: 'DWG', format_skp: 'SKP',
   stlSizeHint: '打印件最长边 {length} 毫米',
   downloadFormat: '下载 {format}',
@@ -225,6 +227,8 @@ export const zh = {
   "MODELING_SESSION_CLOSED": "建模会话已关闭，请从工作台重新发起任务"
 }
 export const en = {
+  staticPreview: 'Interactive preview size exceeded. A static view is shown when available. Download the full model below.',
+
   exportFormat: 'Export format', format_glb: 'GLB', format_obj: 'OBJ', format_blend: 'Blender', format_dwg: 'DWG', format_skp: 'SKP',
   stlSizeHint: 'Longest print dimension: {length} mm',
   downloadFormat: 'Download {format}',

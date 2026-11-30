@@ -3,6 +3,7 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { WebpageFiles, WorkerProgress } from '../progress.mjs'
 
 export interface QueueTask {
+  sourceSessionId?: string
   id: string
   url: string
   status: 'queued' | 'running' | 'cancelling' | 'cancelled' | 'interrupted' | 'completed' | 'failed'
@@ -21,6 +22,7 @@ export interface QueueView {
   loading: boolean
   busy: boolean
   error: string
+  fileAction: { id: string; kind: keyof WebpageFiles; message: string; failed?: boolean } | null
   maxURLs: number
 }
 export interface QueueFace {
@@ -43,6 +45,7 @@ export function createFace(
     fetch(url: string, init: RequestInit): Promise<Response>
     storage?: Pick<Storage, 'getItem' | 'setItem'>
     pickDirectory(): Promise<string | null | undefined>
-    open(path: string, kind: keyof WebpageFiles): void | Promise<void>
+    open(path: string, kind: keyof WebpageFiles, sourceSessionId: string, id: string): void | Promise<void>
   },
+  workbench?: boolean,
 ): QueueFace

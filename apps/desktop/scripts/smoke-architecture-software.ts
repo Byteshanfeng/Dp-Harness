@@ -25,17 +25,17 @@ function engineResult(path: string): { version: string; volume: number } {
  */
 export async function smokeArchitectureSoftware(directory: string, output?: string): Promise<{
   blender: string
-  freecad: string
+  freecad?: string
   files: Readonly<Record<string, number>>
 }> {
   const environment = externalToolsEnvironment(directory, {
     ...Object.fromEntries(Object.entries(process.env)
-      .filter(([name]) => !/KEY|SECRET|TOKEN|PASSWORD|PYTHON|CONDA|VIRTUAL_ENV|DYLD_/iu.test(name))),
+      .filter(([name]) => !/FREECAD_BIN|DSH_BLENDER_EXE|KEY|SECRET|TOKEN|PASSWORD|PYTHON|CONDA|VIRTUAL_ENV|DYLD_/iu.test(name))),
     PATH: process.platform === 'darwin' ? '/usr/bin:/bin:/usr/sbin:/sbin' : process.env.PATH,
   })
   const blender = environment.DSH_BLENDER_EXE
   const freecad = environment.FREECAD_BIN
-  if (blender === undefined || freecad === undefined) throw new Error('Architecture acceptance requires both Blender and FreeCAD resources')
+  if (blender === undefined) throw new Error('Architecture acceptance requires bundled Blender')
   const workspace = output === undefined ? mkdtempSync(join(tmpdir(), 'dsh-architecture-engines-')) : resolve(output)
   mkdirSync(workspace, { recursive: true })
   environment.BLENDER_USER_CONFIG = join(workspace, 'blender-config')
@@ -79,7 +79,7 @@ bpy.ops.import_scene.gltf(filepath=os.path.join(root,'building.glb'))
 assert len([obj for obj in bpy.data.objects if obj.type=='MESH'])==1
 with open(os.path.join(root,'blender.json'),'w') as f: json.dump({'version':bpy.app.version_string,'volume':volume},f)
 `)
-    writeFileSync(freecadScript, `import FreeCAD as App, Part, json, os
+    if (freecad) writeFileSync(freecadScript, `import FreeCAD as App, Part, json, os
 root = ${quoted}
 doc=App.newDocument('ArchitectureAcceptance')
 box=doc.addObject('PartDesign::Feature','Building')
@@ -100,18 +100,18 @@ App.closeDocument(restored.Name)
     await execute(blender, ['--background', '--factory-startup', '--threads', '1', '--python', blenderScript], {
       env: environment, cwd: workspace, timeout: 180_000, maxBuffer: 4 * 1024 * 1024,
     })
-    await execute(freecad, ['-u', join(workspace, 'freecad-user.cfg'), '-s', join(workspace, 'freecad-system.cfg'), freecadScript], {
+    if (freecad) await execute(freecad, ['-u', join(workspace, 'freecad-user.cfg'), '-s', join(workspace, 'freecad-system.cfg'), freecadScript], {
       env: environment, cwd: workspace, timeout: 180_000, maxBuffer: 4 * 1024 * 1024,
     })
     const blenderResult = engineResult(join(workspace, 'blender.json'))
-    const freecadResult = engineResult(join(workspace, 'freecad.json'))
-    if ([blenderResult.volume, freecadResult.volume].some(volume => Math.abs(volume - 24) > 1e-8)) {
+    const freecadResult = freecad && engineResult(join(workspace, 'freecad.json'))
+    if (Math.abs(blenderResult.volume - 24) > 1e-8 || (freecadResult && Math.abs(freecadResult.volume - 24) > 1e-8)) {
       throw new Error('Architecture acceptance: unexpected box volume')
     }
-    const files = Object.fromEntries(['building.blend', 'building.glb', 'building.png', 'building.step', 'building.FCStd']
+    const files = Object.fromEntries(['building.blend', 'building.glb', 'building.png', ...(freecad ? ['building.step', 'building.FCStd'] : [])]
       .map(name => [name, statSync(join(workspace, name)).size]))
     if (Object.values(files).some(bytes => bytes === 0)) throw new Error('Architecture acceptance: an output file is empty')
-    const result = { blender: blenderResult.version, freecad: freecadResult.version, files }
+    const result = { blender: blenderResult.version, ...(freecadResult ? { freecad: freecadResult.version } : {}), files }
     writeFileSync(join(workspace, 'acceptance.json'), `${JSON.stringify(result, null, 2)}\n`)
     return result
   } finally {

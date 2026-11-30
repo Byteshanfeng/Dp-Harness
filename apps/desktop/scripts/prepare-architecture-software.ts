@@ -66,15 +66,17 @@ export interface ArchitectureSoftwareApplication {
 /**
  * Select a tested application set; unavailable platforms require a separate software qualification.
  * @param target - Desktop target name.
+ * @param withFreecad - Include the optional FreeCAD executor in an offline tools directory.
  * @returns Pinned target and application records.
  */
-export function architectureSoftwareTarget(target: string): {
+export function architectureSoftwareTarget(target: string, withFreecad = false): {
   platform: 'darwin'
   arch: 'arm64'
   applications: readonly ArchitectureSoftwareApplication[]
 } {
   if (target !== 'mac-arm64') throw new Error('Architecture software: automatic preparation currently requires mac-arm64')
-  return { ...lock.targets['mac-arm64'], platform: 'darwin', arch: 'arm64' }
+  const applications = lock.targets['mac-arm64'].applications.filter(app => app.id !== 'freecad' || withFreecad)
+  return { applications, platform: 'darwin', arch: 'arm64' }
 }
 
 /**
@@ -127,8 +129,13 @@ export async function configureReadOnlyFreeCadPython(directory: string, applicat
  * @returns Absolute tools directory accepted by DSH_DESKTOP_EXTERNAL_TOOLS_DIR.
  * @throws On download, checksum, mount, copy or teardown failure; no incomplete output is published.
  */
-export async function prepareArchitectureSoftware(options: { target: string; output: string; cache: string }): Promise<string> {
-  const selected = architectureSoftwareTarget(options.target)
+export async function prepareArchitectureSoftware(options: {
+  target: string
+  output: string
+  cache: string
+  withFreecad?: boolean
+}): Promise<string> {
+  const selected = architectureSoftwareTarget(options.target, options.withFreecad)
   if (process.platform !== 'darwin') throw new Error('Architecture software: DMG preparation requires a macOS build host')
   const output = resolve(options.output)
   const identity = createHash('sha256').update(JSON.stringify({ software: selected, pythonInitialization: 1 })).digest('hex')
@@ -190,7 +197,7 @@ export async function prepareArchitectureSoftware(options: { target: string; out
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { target: { type: 'string' }, output: { type: 'string' }, cache: { type: 'string' } } })
-  if (!values.target || !values.output || !values.cache) throw new Error('Usage: prepare-architecture-software --target mac-arm64 --output <directory> --cache <directory>')
-  console.log(await prepareArchitectureSoftware({ target: values.target, output: values.output, cache: values.cache }))
+  const { values } = parseArgs({ options: { target: { type: 'string' }, output: { type: 'string' }, cache: { type: 'string' }, 'with-freecad': { type: 'boolean' } } })
+  if (!values.target || !values.output || !values.cache) throw new Error('Usage: prepare-architecture-software --target mac-arm64 --output <directory> --cache <directory> [--with-freecad]')
+  console.log(await prepareArchitectureSoftware({ target: values.target, output: values.output, cache: values.cache, withFreecad: values['with-freecad'] === true }))
 }

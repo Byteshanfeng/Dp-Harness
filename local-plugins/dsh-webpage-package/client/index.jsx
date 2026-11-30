@@ -2,6 +2,7 @@
 import { IconLinkOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Panel, WebpagePage } from './Panel.jsx'
 import { createFace } from './face.js'
+import { PackageError } from '../input.mjs'
 import { zh, en } from './locales.js'
 import css from './styles.css'
 import { z } from 'zod'
@@ -22,27 +23,32 @@ export function apply(ctx) {
   const t = ctx.locale.bind(namespace)
   ctx.effect(() => ctx.sidebarRightTabs.register({ id, kind: 'webpage-package', title: () => t('title'),
   }), 'webpage-package: tab type')
-  const face = sessionId => {
-    if (!faces.has(sessionId)) {
+  const face = (sessionId, workbench = false) => {
+    const key = workbench ? `workbench:${sessionId}` : sessionId
+    if (!faces.has(key)) {
       const fetch = (url, init) => (globalThis.__DSH_TRANSPORT__?.fetch ?? globalThis.fetch.bind(globalThis))(url, init)
       const value = createFace(sessionId, config, {
         fetch, storage: globalThis.localStorage,
         pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
-        async open(path, kind) {
-          if (kind === 'html' || kind === 'markdown') {
+        async open(path, kind, sourceSessionId, id) {
+          const desktopPage = workbench && globalThis.location.protocol === 'dsh-app:'
+          if (!desktopPage && (kind === 'html' || kind === 'markdown')) {
             const normalized = path.replace(/\\/g, '/')
-            const address = `dsh-resource://file/session/${encodeURIComponent(sessionId)}/${normalized.split('/').map(segment => encodeURIComponent(segment).replaceAll('%3A', ':')).join('/')}`
-            ctx.uiWorkspace.openSession(sessionId)
-            ctx.sidebarRight.openResourceIn(sessionId, address)
+            const address = `dsh-resource://file/session/${encodeURIComponent(sourceSessionId)}/${normalized.split('/').map(segment => encodeURIComponent(segment).replaceAll('%3A', ':')).join('/')}`
+            ctx.uiWorkspace.openSession(sourceSessionId)
+            ctx.sidebarRight.openResourceIn(sourceSessionId, address)
           } else {
-            const result = await ctx.remote.session.openWorkspacePath({ path, action: 'open' }, lifetime.signal)
-            if (!result.ok) throw new Error(result.error.message)
+            const result = await fetch(`/api/webpage-package?${new URLSearchParams({ session: sourceSessionId })}`, {
+              method: 'POST', signal: lifetime.signal, headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action: 'open', kind, id }),
+            })
+            if (!result.ok) throw new PackageError((await result.json()).error ?? 'OPEN_FAILED')
           }
         },
-      })
-      faces.set(sessionId, { ...value, viewWorker: workerId => ctx.uiWorkspace.openSession(workerId) })
+      }, workbench)
+      faces.set(key, { ...value, viewWorker: workerId => ctx.uiWorkspace.openSession(workerId) })
     }
-    return faces.get(sessionId)
+    return faces.get(key)
   }
   ctx.effect(() => async () => { await Promise.all([...faces.values()].map(value => value.dispose())); faces.clear() }, 'webpage-package: faces')
   ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

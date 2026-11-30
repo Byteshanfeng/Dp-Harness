@@ -7,8 +7,9 @@ import {
   architectureSoftwareTarget, configureReadOnlyBlenderPython, configureReadOnlyFreeCadPython, prepareArchitectureSoftware,
 } from '../scripts/prepare-architecture-software.ts'
 
-it('selects both native engines and refuses unqualified automatic downloads', () => {
-  const selected = architectureSoftwareTarget('mac-arm64')
+it('bundles Blender by default, supports adding FreeCAD and refuses unqualified automatic downloads', () => {
+  expect(architectureSoftwareTarget('mac-arm64').applications.map(app => app.id)).toEqual(['blender'])
+  const selected = architectureSoftwareTarget('mac-arm64', true)
   expect(selected).toMatchObject({ platform: 'darwin', arch: 'arm64' })
   expect(selected.applications.map(application => application.id)).toEqual(['blender', 'freecad'])
   expect(new Set(selected.applications.map(application => application.sha256)).size).toBe(2)

@@ -11,6 +11,7 @@ export interface WebpageFiles {
 export interface WorkerProgress {
   stage: 'starting' | 'fetching' | 'translating' | 'packaging' | 'verifying'
   scrapeCall: string | null
+  noteError: 'XHS_NOTE_UNAVAILABLE' | 'XHS_APP_ONLY' | null
   finishCall: string | null
   files: WebpageFiles | null
   ended: string | null

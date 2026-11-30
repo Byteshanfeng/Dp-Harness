@@ -44,7 +44,10 @@ function Workbench({ ctx, memory }) {
   React.useEffect(()=>{memory.modelingSelection=modelingSelection},[modelingSelection])
   const [previewMode,setPreviewMode]=React.useState(null)
   const [visiblePhotos,setVisiblePhotos]=React.useState(6)
-  const [brief,setBrief]=React.useState(''),[planShape,setPlanShape]=React.useState('reference'),[diameter,setDiameter]=React.useState(''),[buildingLength,setBuildingLength]=React.useState(''),[buildingWidth,setBuildingWidth]=React.useState(''),[storeys,setStoreys]=React.useState(''),[storeyHeight,setStoreyHeight]=React.useState('')
+  const [drafts,setDrafts]=React.useState(()=>memory.drafts??{})
+  const {brief='',planShape='reference',diameter='',buildingLength='',buildingWidth='',storeys='',storeyHeight=''}=drafts[selected]??{}
+  React.useEffect(()=>{memory.drafts=drafts},[drafts,memory])
+  const updateDraft=(key,value)=>setDrafts(previous=>({...previous,[selected]:{...previous[selected],[key]:value}}))
   const photoInput=React.useRef(null),selectedRef=React.useRef(selected)
   selectedRef.current=selected
   const alive=()=>!lifetime.signal.aborted
@@ -119,8 +122,17 @@ function Workbench({ ctx, memory }) {
     length:planShape==='rectangular'?optionalNumber(buildingLength):undefined,width:planShape==='rectangular'?optionalNumber(buildingWidth):undefined,
     storeys:optionalNumber(storeys),storeyHeight:optionalNumber(storeyHeight)},limits):null
   const modelLoad=React.useCallback(async signal=>(await request(fileURL(selected,artifactSource(organized,'model.glb')),{signal})).arrayBuffer(),[selected,organized?.id])
+  const staticModel=organized?.artifacts.find(file=>file.name==='model.glb')?.bytes>limits?.maxPreviewBytes
   const previewTabs=rendered&&<div className="ai-preview-tabs">{['model','render'].map(key=><button type="button" key={key} aria-pressed={mode===key} onClick={()=>setPreviewMode(key)}>{t(`${key}Preview`)}</button>)}</div>
-  const previewContent=()=>mode==='model'&&organized&&organized.artifacts.find(item=>item.name==='model.glb').bytes<=limits.maxPreviewBytes?<ModelViewer load={modelLoad} t={t} onControls={bindModelControl}/>:mode==='render'&&rendered?<ImagePreview project={selected} source={artifactSource(rendered,rendered.artifacts.find(item=>/^render\.(png|jpg|webp|gif)$/.test(item.name)).name)} label={t('renderPreview')} onError={setError}/>:<div className="ai-preview-empty">{t('stageOutputEmpty')}</div>
+  const previewContent=()=>{
+    if(mode==='model'&&organized) {
+      const thumbnail=organized.artifacts.some(file=>file.name==='model-view.png')
+      return staticModel?<div className="ai-static-model"><p>{t('staticPreview')}</p>{thumbnail&&<ImagePreview project={selected} source={artifactSource(organized,'model-view.png')} label={t('modelPreview')} onError={setError}/>}</div>
+        :<ModelViewer load={modelLoad} t={t} onControls={bindModelControl}/>
+    }
+    if(mode==='render'&&rendered)return <ImagePreview project={selected} source={artifactSource(rendered,rendered.artifacts.find(item=>/^render\.(png|jpg|webp|gif)$/.test(item.name)).name)} label={t('renderPreview')} onError={setError}/>
+    return <div className="ai-preview-empty">{t('stageOutputEmpty')}</div>
+  }
   const preparedSource=organized&&artifactSource(organized,'model.glb')
   const prepareDownload=(kind,options,filename)=>operation(async()=>{
     const job=await action(kind,{options})
@@ -129,7 +141,7 @@ function Workbench({ ctx, memory }) {
   const formatButton=format=>{
     const filename='model.'+format
     const cad=format==='dwg'||format==='skp'
-    const job=cad?completed('cad').findLast(item=>item.inputs.format===format&&sourceValue(item.inputs.source)===sourceValue(preparedSource)):organized
+    const job=cad?completed('cad').findLast(item=>item.inputs.format===format&&(format!=='dwg'||item.summary?.layerNaming==='component'||!workflow?.cad?.dwg)&&sourceValue(item.inputs.source)===sourceValue(preparedSource)):organized
     const ready=job?.artifacts.some(file=>file.name===filename)
     const available=ready||(cad&&preparedSource&&workflow?.cad?.[format]&&workflow?.blender.available)
     const label=t('downloadFormat',{format:t('format_'+format)})
@@ -154,6 +166,21 @@ function Workbench({ ctx, memory }) {
     if(job.status==='completed')void download(job,filename)
   },[project,busy,selected])
   const latestJob=jobs.at(-1)
+  const recoveryCandidate = project?.id===selected && !running && latestJob?.kind==='modeling' &&
+    ['failed','cancelled','interrupted'].includes(latestJob.status) ? latestJob.id : null
+  const [reusableJob,setReusableJob]=React.useState(null)
+  React.useEffect(()=>{
+    const controller=new AbortController()
+    setReusableJob(null)
+    if(recoveryCandidate){
+      const params=new URLSearchParams({project:selected,retryFor:recoveryCandidate})
+      void request(PATH+'?'+params,{signal:controller.signal}).then(response=>response.json()).then(result=>{
+        if(!controller.signal.aborted&&result.available)setReusableJob(recoveryCandidate)
+      }).catch(error=>{if(!controller.signal.aborted)setError(error.message)})
+    }
+    return ()=>controller.abort()
+  },[selected,recoveryCandidate])
+  const canRetryModel = !!recoveryCandidate && reusableJob===recoveryCandidate
   const modelProgress = (running ?? latestJob)?.kind === 'modeling' &&
     (running || latestJob.status === 'completed') ? (running ?? latestJob) : null
   const activeControls = running && <>
@@ -164,10 +191,10 @@ function Workbench({ ctx, memory }) {
   return <section className="ai-root"><style>{css}</style>
     <header className="ai-header" data-window-drag><h1>{t('title')}</h1></header>
     <div className="ai-content"><div className="ai-toolbar"><SearchPicker items={projects} label={t('project')} placeholder={t('choose')} searchLabel={t('searchProjects')} emptyLabel={t('noProjectsMatch')} value={selected} onChange={id=>{setSelected(id);setError('')}} disabled={busy} t={t}/><div className="ai-row"><button type="button" disabled={busy} onClick={()=>setCreating(!creating)}>{t('newProject')}</button></div></div>
-    {error&&<div className="ai-notice ai-error" role="alert"><span>{t(error)}</span><button type="button" disabled={busy} onClick={()=>operation(async()=>{await refreshList();await refreshProject(selected);await checkEngines()})}>{t('retry')}</button></div>}
+    {error&&<div className="ai-notice ai-error" role="alert"><span>{t(error)}</span>{error!=='MODEL_RETRY_UNAVAILABLE'&&<button type="button" disabled={busy} onClick={()=>operation(async()=>{await refreshList();await refreshProject(selected);await checkEngines()})}>{t('retry')}</button>}</div>}
     {creating&&<form className="ai-card ai-create" onSubmit={event=>{event.preventDefault();create()}}><label>{t('projectName')}<input required maxLength={120} disabled={busy} value={newName} onChange={event=>setNewName(event.target.value)}/></label><label>{t('directory')}<div className="ai-row"><input readOnly value={directory}/><button type="button" disabled={busy} onClick={pickDirectory}>{t('pick')}</button></div></label><div className="ai-actions"><button type="button" disabled={busy} onClick={()=>setCreating(false)}>{t('cancel')}</button><button className="ai-primary" disabled={busy||!newName.trim()||!directory}>{t('create')}</button></div></form>}
 
-    {loading?<div className="ai-empty" role="status">{t('loading')}</div>:!selected?<div className="ai-empty"><h2>{t('empty')}</h2><p>{t('emptyHint')}</p><button type="button" className="ai-primary" onClick={()=>setCreating(true)}>{t('newProject')}</button></div>:!project?<div className="ai-empty">{t('loading')}</div>:<>
+    {loading?<div className="ai-empty" role="status">{t('loading')}</div>:!selected?<div className="ai-empty"><h2>{t('empty')}</h2><p>{t('emptyHint')}</p><button type="button" className="ai-primary" onClick={()=>setCreating(true)}>{t('newProject')}</button></div>:project?.id!==selected?<div className="ai-empty">{t('loading')}</div>:<>
       {progress&&<p role="status">{t('importing',progress)}</p>}
       <div className="ai-workspace"><div className="ai-stages">
       <section className="ai-card ai-stage"><h2>{t('photoStage')}</h2>
@@ -175,17 +202,19 @@ function Workbench({ ctx, memory }) {
         {modelingPhotos.length>0?<div className="ai-photos">{modelingPhotos.slice(0,visiblePhotos).map(photo=><Photo key={photo.id} project={selected} photo={photo} t={t} disabled={blocked} remove={()=>operation(()=>action('removePhoto',{photo:photo.id}))}/>)}</div>:<div className="ai-photo-empty"><p>{t('noPhotos')}</p><button type="button" disabled={blocked} onClick={()=>photoInput.current.click()}>{t('import')}</button></div>}
         {modelingPhotos.length>visiblePhotos&&<button type="button" className="ai-more" onClick={()=>setVisiblePhotos(count=>count+6)}>{t('more')}</button>}
         {modelingPhotos.length>(limits?.maxModelPhotos??6)&&<p className="ai-error-text">{t('MODELING_PHOTO_LIMIT')}</p>}
-        <label>{t('modelingBrief')}<textarea rows={4} maxLength={limits?.maxPromptLength??5000} value={brief} disabled={blocked} placeholder={t('modelingBriefPlaceholder')} onChange={event=>setBrief(event.target.value)}/></label>
-        <label>{t('buildingShape')}<select value={planShape} disabled={blocked} onChange={event=>setPlanShape(event.target.value)}>{['reference','rectangular','circular','custom'].map(shape=><option key={shape} value={shape}>{t(`shape_${shape}`)}</option>)}</select></label>
-        {planShape==='rectangular'&&<div className="ai-form-row"><label>{t('buildingLength')}<input type="number" min="0.1" step="any" value={buildingLength} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>setBuildingLength(event.target.value)}/></label><label>{t('buildingWidth')}<input type="number" min="0.1" step="any" value={buildingWidth} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>setBuildingWidth(event.target.value)}/></label></div>}
-        {planShape==='circular'&&<label>{t('buildingDiameter')}<input type="number" min="0.1" step="any" value={diameter} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>setDiameter(event.target.value)}/></label>}
-        <details className="ai-scale-details"><summary>{t('optionalStoreys')}</summary><div className="ai-form-row"><label>{t('buildingStoreys')}<input type="number" min="1" step="1" value={storeys} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>setStoreys(event.target.value)}/></label><label>{t('buildingStoreyHeight')}<input type="number" min="0.1" step="any" value={storeyHeight} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>setStoreyHeight(event.target.value)}/></label></div></details>
+        <label>{t('modelingBrief')}<textarea rows={4} maxLength={limits?.maxPromptLength??5000} value={brief} disabled={blocked} placeholder={t('modelingBriefPlaceholder')} onChange={event=>updateDraft('brief',event.target.value)}/></label>
+        <label>{t('buildingShape')}<select value={planShape} disabled={blocked} onChange={event=>updateDraft('planShape',event.target.value)}>{['reference','rectangular','circular','custom'].map(shape=><option key={shape} value={shape}>{t(`shape_${shape}`)}</option>)}</select></label>
+        {planShape==='rectangular'&&<div className="ai-form-row"><label>{t('buildingLength')}<input type="number" min="0.1" step="any" value={buildingLength} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>updateDraft('buildingLength',event.target.value)}/></label><label>{t('buildingWidth')}<input type="number" min="0.1" step="any" value={buildingWidth} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>updateDraft('buildingWidth',event.target.value)}/></label></div>}
+        {planShape==='circular'&&<label>{t('buildingDiameter')}<input type="number" min="0.1" step="any" value={diameter} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>updateDraft('diameter',event.target.value)}/></label>}
+        <details className="ai-scale-details"><summary>{t('optionalStoreys')}</summary><div className="ai-form-row"><label>{t('buildingStoreys')}<input type="number" min="1" step="1" value={storeys} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>updateDraft('storeys',event.target.value)}/></label><label>{t('buildingStoreyHeight')}<input type="number" min="0.1" step="any" value={storeyHeight} placeholder={t('unspecifiedDimension')} disabled={blocked} onChange={event=>updateDraft('storeyHeight',event.target.value)}/></label></div></details>
         {limits&&!design&&<p className="ai-error-text" role="alert">{t('invalidDesignScale')}</p>}
         <div className="ai-actions"><SearchPicker compact items={modelingChoices} value={modelingSelection} onChange={setModelingSelection} label={t('modelingModelLabel')} placeholder={t('chooseModelingModel')} searchLabel={t('searchModelingModels')} emptyLabel={t('noModelingModels')} disabled={blocked}/><button type="button" className="ai-primary" disabled={blocked||!design||!modelingSelection||!workflow?.modeling?.available||!workflow?.modeling?.imageAvailable||!workflow?.blender.available||!chosenPhotos.length||modelingPhotos.length>(limits?.maxModelPhotos??6)} onClick={()=>operation(async()=>{await action('modeling',{options:{...design,modelSelection:JSON.parse(modelingSelection),brief:brief.trim()||t('defaultPhotoBrief'),inputMode:'photo',photos:chosenPhotos}});setPreviewMode('model')})}>{t('generate3DModel')}</button></div>
         {modelProgress && <ModelingProgress job={modelProgress} t={t}>{activeControls}</ModelingProgress>}
         {running && !modelProgress && <div className="ai-task-status"><span role="status">{t(running.status==='cancelling'?'cancelling':running.stage)}</span>{activeControls}</div>}
-        {!running&&latestJob?.status==='failed'&&<p className="ai-error-text" role="alert">{t(latestJob.error)}</p>}
-        {!running&&latestJob?.kind==='modeling'&&['failed','cancelled','interrupted'].includes(latestJob.status)&&<button type="button" disabled={busy} onClick={()=>operation(async()=>{await action('retryModel',{job:latestJob.id});setPreviewMode('model')})}>{t('retrySavedModel')}</button>}
+        {!running&&(latestJob?.status==='failed'||canRetryModel)&&<div className="ai-task-feedback">
+          {latestJob.status==='failed'&&<p className="ai-error-text" role="alert">{t(latestJob.error)}</p>}
+          {canRetryModel&&<button type="button" disabled={busy} onClick={()=>operation(async()=>{try{await action('retryModel',{job:latestJob.id});setPreviewMode('model')}catch(error){if(error.message==='MODEL_RETRY_UNAVAILABLE')setReusableJob(null);throw error}})}>{t('retrySavedModel')}</button>}
+        </div>}
       </section>
       </div><aside className="ai-preview-panel"><div className="ai-card"><div className="ai-preview-heading"><h2>{t('workspacePreview')}</h2><div className="ai-preview-tools">{mode==='model'&&<button type="button" disabled={!modelReady} onClick={()=>modelControl.current.reset()}>{t('resetView')}</button>}<button type="button" onClick={()=>setExpanded(true)}>{t('expandPreview')}</button></div></div>{previewTabs}
         {!expanded&&previewContent()}

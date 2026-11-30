@@ -24,6 +24,7 @@ export function routes(service, report, workflow,modeling) {
         const params = new URL(request.url).searchParams
         if (params.get('workflow') === '1') return json({...await workflow.inventory(),modeling:modeling?await modeling.inventory():{available:false}})
         if (params.get('engine') === '1') return json(await service.probe())
+        if (params.has('retryFor')) return json({ available: await modeling.canRetry(params.get('project'),params.get('retryFor')) })
         if (params.has('project')) return json(await service.snapshot(params.get('project')))
         return json({ projects: await service.listProjects(), limits: {
           maxModelBytes: service.config.maxModelBytes, maxPromptLength: service.config.maxPromptLength, maxImageBytes: service.config.maxImageBytes, maxPhotos: service.config.maxPhotos, maxModelPhotos: service.config.maxModelPhotos,

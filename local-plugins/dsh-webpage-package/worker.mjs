@@ -43,7 +43,7 @@ export function createWorker(ctx, projection, config) {
       if (timeout.signal.aborted) throw new PackageError('TASK_TIMEOUT')
       signal.throwIfAborted()
       const state = read()
-      if (state.ended !== 'completed' || !state.files) throw new PackageError('TASK_INCOMPLETE')
+      if (state.ended !== 'completed' || !state.files) throw new PackageError(state.noteError ?? 'TASK_INCOMPLETE')
       const files = await verifyOutput(task.outputRoot, state.files.folder, config.maxOutputBytes)
       finalProgress = state
       return files

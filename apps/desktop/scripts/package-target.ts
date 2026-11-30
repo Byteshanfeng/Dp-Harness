@@ -447,7 +447,7 @@ export async function packageTarget(
   }
   if (architectureDistributionSelected(targetEnv) && targetEnv.DSH_DESKTOP_EXTERNAL_TOOLS_DIR === undefined) {
     targetEnv.DSH_DESKTOP_EXTERNAL_TOOLS_DIR = await packagingStep(run?.directory, 'architecture:software', () => prepareArchitectureSoftware({
-      target: target.name, output: join(buildPaths.root, 'architecture-software'), cache: buildPaths.downloads,
+      target: target.name, output: join(buildPaths.root, 'architecture-software-standard'), cache: buildPaths.downloads,
     }))
   }
   if (architectureDistributionSelected(targetEnv)) {
@@ -458,8 +458,8 @@ export async function packageTarget(
       accessSync(helper, constants.X_OK)
     }
     const tools = externalToolsEnvironment(directory, {}, target)
-    if (tools.DSH_BLENDER_EXE === undefined || tools.FREECAD_BIN === undefined) {
-      throw new Error('Architecture packaging requires complete Blender and FreeCAD executable distributions')
+    if (tools.DSH_BLENDER_EXE === undefined || (target.name !== 'mac-arm64' && tools.FREECAD_BIN === undefined)) {
+      throw new Error('Architecture packaging requires bundled Blender; targets other than mac-arm64 also require FreeCAD')
     }
   }
   const downloadEnv = macOSDownloadEnvironment(targetEnv, mac?.downloadProxy)

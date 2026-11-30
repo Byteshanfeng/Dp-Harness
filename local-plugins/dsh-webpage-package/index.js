@@ -1,4 +1,5 @@
 /** Authenticated webpage queue plugin for the architecture Desktop/Web distribution. */
+import { realpath, stat } from 'node:fs/promises'
 import schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -55,19 +56,47 @@ export async function apply(ctx, config) {
     async fetch(request) {
       try {
         if (!ready || closing) throw new PackageError('UNAVAILABLE', 503)
-        const id = new URL(request.url).searchParams.get('session')
+        const params = new URL(request.url).searchParams
+        if (request.method === 'GET' && params.get('scope') === 'workbench') {
+          return queue.historyResponse(request.headers.get('if-none-match'))
+        }
+        const id = params.get('session')
         if (!id || !/^[\w-]{1,128}$/.test(id)) throw new PackageError('INVALID_REQUEST')
         const owner = brandString(id)
         // Connection's Fetch routes are owner-only; session routing additionally rejects unknown or delegated ids.
-        const resolved = await ctx.sessionController.resolveAgent(owner)
-        if ('error' in resolved) throw new PackageError('SESSION_UNAVAILABLE', 404)
         let value
-        if (request.method === 'GET') return queue.pollResponse(owner, request.headers.get('if-none-match'))
+        if (request.method === 'GET') {
+          const resolved = await ctx.sessionController.resolveAgent(owner)
+          if ('error' in resolved) throw new PackageError('SESSION_UNAVAILABLE', 404)
+          return queue.pollResponse(owner, request.headers.get('if-none-match'))
+        }
         const text = await request.text()
         if (Buffer.byteLength(text, 'utf8') > config.maxImportBytes) throw new PackageError('IMPORT_TOO_LARGE', 413)
         let input
         try { input = JSON.parse(text) } catch (error) { throw new PackageError('INVALID_REQUEST') }
         if (!input || typeof input !== 'object' || Array.isArray(input)) throw new PackageError('INVALID_REQUEST')
+        if (input.action === 'open') {
+          if (!['html', 'markdown', 'zip', 'folder'].includes(input.kind)) throw new PackageError('INVALID_REQUEST')
+          const task = queue.snapshot(owner).tasks.find(task => task.id === input.id)
+          const path = task?.files?.[input.kind]
+          if (!path) throw new PackageError('OUTPUT_INVALID', 404)
+          try {
+            const entry = await stat(path)
+            if (await realpath(path) !== path || !(input.kind === 'folder' ? entry.isDirectory() : entry.isFile())) throw new PackageError('OUTPUT_INVALID')
+          } catch (error) {
+            if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw new PackageError('OUTPUT_MISSING', 404)
+            throw error
+          }
+          try {
+            await ctx.sessionController.openWorkspacePath(input.kind === 'zip' ? { path, action: 'reveal' } : { path }, request.signal)
+          } catch (error) {
+            ctx.logger.warn(error)
+            throw new PackageError('OPEN_FAILED')
+          }
+          return Response.json({ opened: true })
+        }
+        const resolved = await ctx.sessionController.resolveAgent(owner)
+        if ('error' in resolved) throw new PackageError('SESSION_UNAVAILABLE', 404)
         if (input.action === 'start') value = await queue.submit(owner, input, {
           cwd: resolved.agent.session.header.cwd, selection: resolved.agent.model.current(),
         })

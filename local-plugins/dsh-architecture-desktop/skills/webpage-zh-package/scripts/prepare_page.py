@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from build_package import validate_translation
+from scrape_page import XHS_APP_ONLY, XHS_UNAVAILABLE, note_address, share_address
 
 
 def digest(path):
@@ -61,6 +62,8 @@ def read_checkpoint(root, options):
         files = capture_files(work, content)
         if files != state["files"] or content["source_url"] != options["url"]:
             raise ValueError("capture bytes changed")
+        if note_address(options["url"]) and not content.get("xiaohongshu_note_id"):
+            return None
         return work, content, files
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ValueError("Checkpoint cannot be reused; run with --refresh to keep it and fetch a new capture: " + str(error)) from error
@@ -72,6 +75,7 @@ def prepare(args):
     root.mkdir(parents=True, exist_ok=True)
     if root.is_symlink():
         raise ValueError("linked checkpoint directory")
+    args.url = share_address(args.url)
     options = {"url": args.url, "selector": args.selector, "max_images": args.max_images, "no_cover": args.no_cover}
     cached = None if args.refresh else read_checkpoint(root, options)
     if cached:
@@ -86,6 +90,8 @@ def prepare(args):
             command += ["--no-cover"]
         # The Harness shell owns this process tree's timeout and cancellation.
         result = subprocess.run(command, stdout=sys.stderr, stderr=sys.stderr)
+        if result.returncode in (XHS_UNAVAILABLE, XHS_APP_ONLY):
+            raise SystemExit(result.returncode)
         if result.returncode:
             raise ValueError("Scraping failed; no checkpoint was published")
         content = json.loads((work / "content.json").read_text(encoding="utf-8"))

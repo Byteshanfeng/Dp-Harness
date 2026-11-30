@@ -31,6 +31,27 @@ it('preserves a newer draft when submission completes and ignores polling begun 
   }
 })
 
+it('appends imported links to the current draft while an earlier task is running', async () => {
+  const batches: string[][] = []
+  const face = createFace('source', config, {
+    ...localActions,
+    async fetch(_url, init) {
+      if (typeof init.body === 'string') batches.push(z.object({ urls: z.array(z.string()) }).parse(JSON.parse(init.body)).urls)
+      return Response.json({ ...snapshot(), tasks: [{ id: 'first', url: 'https://example.org/one',
+        status: 'running', attempt: 1, destination: '/tmp', error: null, workerId: 'worker',
+        selection: { model: 'test' }, files: null, progress: { stage: 'fetching' } }] })
+    },
+  })
+  try {
+    await face.refresh()
+    face.edit('text', 'https://example.org/two')
+    await face.importFile(new File(['url\nhttps://example.org/three'], 'links.csv'))
+    await face.start()
+    expect(batches).toEqual([['https://example.org/two', 'https://example.org/three']])
+    expect(face.hooks.queue.getSnapshot().text).toBe('')
+  } finally { await face.dispose() }
+})
+
 it('retries an unknown submission outcome with the same id and a session-specific route', async () => {
   const requests: { url: string; body: { requestId: string } }[] = []
   const face = createFace('session-one', config, {
@@ -77,5 +98,32 @@ it('retains the task list on an unchanged poll and drops the old validator after
     await face.refresh()
     expect(headers).toEqual([null, '"queue"', null])
     expect(face.hooks.queue.getSnapshot().maxURLs).toBe(30)
+  } finally { await face.dispose() }
+})
+
+it('opens history without an active conversation and routes actions to the original source', async () => {
+  const routes: string[] = [], opened: string[] = []
+  const other = { id: 'history', url: 'https://example.org/old', createdAt: 1, status: 'completed', attempt: 1,
+    destination: '/tmp', error: null, workerId: null, selection: { model: 'test' }, progress: null,
+    files: { folder: '/tmp/result', html: '/tmp/result/view.html', zip: '/tmp/result.zip', markdown: '/tmp/result/note.md' } }
+  const face = createFace('', config, {
+    ...localActions, open: (_file, _kind, source) => { opened.push(source) },
+    async fetch(url, init) {
+      routes.push(url)
+      return Response.json({ ...snapshot(), tasks: init.method === 'GET'
+        ? [{ ...other, sourceSessionId: 'source-a' }, { ...other, id: 'retryable', status: 'failed', createdAt: 2, sourceSessionId: 'source-b' }]
+        : [{ ...other, id: 'retryable', createdAt: 2, status: 'queued' }] })
+    },
+  }, true)
+  try {
+    await face.refresh()
+    await face.open('history', 'html')
+    expect(face.hooks.queue.getSnapshot().fileAction).toMatchObject({ id: 'history', message: 'openedFile' })
+    await face.open('missing', 'markdown')
+    expect(face.hooks.queue.getSnapshot().fileAction).toMatchObject({ id: 'missing', failed: true })
+    await face.action('retry', 'retryable')
+    expect(routes).toEqual(['/api/webpage-package?scope=workbench', '/api/webpage-package?session=source-b'])
+    expect(opened).toEqual(['source-a'])
+    expect(face.hooks.queue.getSnapshot().tasks.map(task => task.status)).toEqual(['completed', 'queued'])
   } finally { await face.dispose() }
 })

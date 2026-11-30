@@ -14,13 +14,26 @@ test('curved parts retain openings, PBR settings and compact repetition',()=>{
   assert.equal(parts[0].repeat.count,4)
 })
 test('invalid ring thickness, openings, material and expanded geometry are rejected',()=>{
-  for(const bad of [{...wall,thickness:13},{...wall,material:'script'},{...wall,openings:[{angle:0,width:1,height:4}]},
+  for(const bad of [{...wall,thickness:13},{...wall,material:'photovoltaic',opacity:.28},{...wall,material:'script'},{...wall,openings:[{angle:0,width:1,height:4}]},
     {...wall,repeat:{count:2,offset:[Infinity,0,0]}},{...wall,repeat:{count:2001,offset:[0,0,1]}}]){
     assert.throws(()=>validateParts([bad],defaults),{code:'MODELING_OBJECTS_INVALID'})
   }
   assert.throws(()=>validateParts([wall],{...defaults,maxExpandedObjects:3}),{code:'MODELING_OBJECTS_INVALID'})
   assert.throws(()=>validateParts([wall],{...defaults,maxGeometryCells:100}),{code:'MODELING_OBJECTS_INVALID'})
 })
+test('lit window bays survive repetition and count toward the shared material limit',()=>{
+  const glass={name:'Facade',primitive:'box',material:'glass',color:[.1,.2,.3],size:[4,.2,8],position:[0,0,4],
+    repeat:{count:2,offset:[4,0,0]},windowLight:{coverage:.4,bayWidth:2,floorHeight:4}}
+  const parts=expandParts(validateParts([glass],defaults))
+  assert.deepEqual(parts[1].windowLight,glass.windowLight)
+  for(const bad of [{material:'metal'},{windowLight:{...glass.windowLight,coverage:2}},
+    {windowLight:{...glass.windowLight,bayWidth:0}},{windowLight:{coverage:1}}]){
+    assert.throws(()=>validateParts([{...glass,...bad}],defaults),{code:'MODELING_OBJECTS_INVALID'})
+  }
+  const brighter={...glass,name:'Bridge',windowLight:{...glass.windowLight,coverage:.9}}
+  assert.throws(()=>validateParts([glass,brighter],{...defaults,maxMaterialVariants:1}),{code:'MODELING_OBJECTS_INVALID'})
+})
+
 test('a local edit changes only named parts and leaves its source version intact',()=>{
   const roof={name:'Roof',primitive:'ring_roof',position:[0,0,13],size:[26,26,2],color:[.2,.2,.2],material:'tile',thickness:5}
   const source=validateParts([wall,roof],defaults),before=JSON.stringify(source)
@@ -105,4 +118,15 @@ test('straight walls retain real door/window cuts and reject openings outside th
   assert.throws(()=>validateParts([{...facade,openings:[opening]}],defaults),{code:'MODELING_OBJECTS_INVALID'})
  }
  assert.throws(()=>validateParts([facade],{...defaults,maxGeometryCells:10}),{code:'MODELING_OBJECTS_INVALID'})
+})
+
+test('window frames preserve pane spacing, cap expanded grid work and leave clear openings',()=>{
+  const frame={name:'Rear frame',primitive:'window_frame',size:[2,.1,1.5],position:[0,0,1],color:[.2,.2,.2],frameWidth:.05,columns:3}
+  const [part]=validateParts([frame],defaults)
+  assert.equal(part.rows,1)
+  assert.equal(part.columns,3)
+  for(const change of [{columns:1.5},{rows:0},{frameWidth:.5},{rows:9,columns:16}]){
+    assert.throws(()=>validateParts([{...frame,...change}],defaults),{code:'MODELING_OBJECTS_INVALID'})
+  }
+  assert.throws(()=>validateParts([{...frame,repeat:{count:2,offset:[3,0,0]}}],{...defaults,maxGeometryCells:110}),{code:'MODELING_OBJECTS_INVALID'})
 })

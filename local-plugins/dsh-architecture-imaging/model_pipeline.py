@@ -176,12 +176,21 @@ try:
         if faces > spec['maxFaces']:
             reject('CAD_FACE_LIMIT')
         mesh_parts = []
-        for index, obj in enumerate(objects):
+        used_layers = set()
+        for obj in objects:
+            # Prefix avoids reserved CAD names and collisions with DXF writer table properties.
+            stem = 'M-' + ''.join(ch if ch.isalnum() or ch in ' ._-' else '_' for ch in obj.name).strip()
+            layer = stem
+            suffix = 2
+            while layer.casefold() in used_layers:
+                layer = f'{stem}-{suffix}'
+                suffix += 1
+            used_layers.add(layer.casefold())
             obj.data.calc_loop_triangles()
-            mesh_parts.append({'layer': f'PART_{index + 1}', 'name': obj.name, 'color': list(obj.data.materials[0].diffuse_color[:3]) if len(obj.data.materials) else [0.7, 0.7, 0.7], 'vertices': [list(v.co) for v in obj.data.vertices],
+            mesh_parts.append({'layer': layer, 'name': obj.name, 'color': list(obj.data.materials[0].diffuse_color[:3]) if len(obj.data.materials) else [0.7, 0.7, 0.7], 'vertices': [list(v.co) for v in obj.data.vertices],
                                'triangles': [list(t.vertices) for t in obj.data.loop_triangles]})
         (output / 'cad-mesh.json').write_text(json.dumps(mesh_parts))
-        summary.update({'unit': 'm', 'representation': '3DFACE', 'layers': {f'PART_{i + 1}': obj.name for i, obj in enumerate(objects)}})
+        summary.update({'unit': 'm', 'representation': '3DFACE', 'layers': {part['layer']: part['name'] for part in mesh_parts}})
         write_report(summary)
     elif spec['mode'] == 'print':
         summary.update({'unit': 'mm', 'volumeMm3': volume,

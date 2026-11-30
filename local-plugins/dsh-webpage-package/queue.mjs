@@ -53,23 +53,41 @@ export class PackageQueue {
     return { tasks, maxURLs: this.config.maxURLs, maxImportBytes: this.config.maxImportBytes }
   }
   /** Revalidate immutable queue records and the live projection without serializing unchanged task history. */
-  pollResponse(owner, ifNoneMatch) {
+  pollTag(owner) {
     const record = this.readRecord(owner)
-    let progressKey = ''
+    const activeProgress = []
     for (const [id, worker] of this.active) {
       if (worker.owner !== owner) continue
       const progress = worker.progress?.()
-      if (progress) progressKey = JSON.stringify([id, progress])
-      break
+      if (progress) activeProgress.push([id, progress])
     }
+    const progressKey = activeProgress.length ? JSON.stringify(activeProgress) : ''
     let cached = this.pollTags.get(record)
     if (!cached || cached.progressKey !== progressKey) {
       cached = { progressKey, etag: `"${randomUUID()}"` }
       this.pollTags.set(record, cached)
     }
-    const headers = { etag: cached.etag, 'cache-control': 'no-store' }
-    if (ifNoneMatch === cached.etag) return new Response(null, { status: 304, headers })
+    return cached.etag
+  }
+  pollResponse(owner, ifNoneMatch) {
+    const headers = { etag: this.pollTag(owner), 'cache-control': 'no-store' }
+    if (ifNoneMatch === headers.etag) return new Response(null, { status: 304, headers })
     return Response.json(this.snapshot(owner), { headers })
+  }
+  /** Owner-only workbench history includes persisted records from earlier source conversations. */
+  historyResponse(ifNoneMatch) {
+    if (this.fault) throw new PackageError('STORAGE_FAILED', 503)
+    const owners = Array.from(this.table.entries(), ([owner]) => owner)
+    const revision = JSON.stringify(owners.map(owner => [owner, this.pollTag(owner)]))
+    if (this.historyRevision !== revision) {
+      this.historyRevision = revision
+      this.historyTag = `"${randomUUID()}"`
+    }
+    const headers = { etag: this.historyTag, 'cache-control': 'no-store' }
+    if (ifNoneMatch === this.historyTag) return new Response(null, { status: 304, headers })
+    const tasks = owners.flatMap(owner => this.snapshot(owner).tasks.map(task => ({ ...task, sourceSessionId: owner })))
+    tasks.sort((a, b) => a.createdAt - b.createdAt)
+    return Response.json({ tasks, maxURLs: this.config.maxURLs, maxImportBytes: this.config.maxImportBytes }, { headers })
   }
   /** Add an idempotent batch, capturing the source conversation's model and project at submission. */
   async submit(owner, input, context) {
@@ -83,7 +101,7 @@ export class PackageQueue {
     await this.serial(async () => {
       const previous = this.table.get(owner) ?? { tasks: [] }
       if (previous.tasks.some(task => task.requestId === input.requestId)) return
-      if (previous.tasks.length + urls.length > this.config.maxTasks) throw new PackageError('QUEUE_FULL')
+      if (previous.tasks.filter(task => ACTIVE.has(task.status)).length + urls.length > this.config.maxTasks) throw new PackageError('QUEUE_FULL')
       const tasks = urls.map(url => ({ id: randomUUID(), requestId: input.requestId, url, destination,
         cwd: context.cwd, selection: context.selection, preset: this.config.agentPreset,
         createdAt: Date.now(), status: 'queued', attempt: 1, workerId: null, outputRoot: null, files: null, error: null }))
@@ -104,6 +122,7 @@ export class PackageQueue {
         next = { ...task, status: task.status === 'queued' ? 'cancelled' : 'cancelling', error: null }
       } else if (action === 'retry') {
         if (ACTIVE.has(task.status) || task.status === 'completed') throw new PackageError('TASK_BUSY', 409)
+        if (record.tasks.filter(item => ACTIVE.has(item.status)).length >= this.config.maxTasks) throw new PackageError('QUEUE_FULL')
         next = { ...task, status: 'queued', error: null, files: null, workerId: null, outputRoot: null, attempt: task.attempt + 1 }
       } else throw new PackageError('INVALID_REQUEST')
       await this.table.put(owner, { tasks: record.tasks.map(item => item.id === id ? next : item) })
@@ -120,17 +139,23 @@ export class PackageQueue {
     })
     return this.snapshot(owner)
   }
-  /** Start bounded workers, keeping one active URL per conversation. */
+  /** Start bounded workers in submission order across conversations up to maxConcurrent. */
   schedule() {
     if (this.closed || this.fault) return
-    const owners = new Set([...this.active.values()].map(item => item.owner))
-    for (const [owner, record] of this.table.entries()) {
-      if (this.active.size >= this.config.maxConcurrent) break
-      if (owners.has(owner)) continue
-      const task = record.tasks.find(task => task.status === 'queued')
-      if (!task) continue
+    while (this.active.size < this.config.maxConcurrent) {
+      let nextOwner = null, nextTask = null
+      for (const [owner, record] of this.table.entries()) {
+        const candidate = record.tasks.find(task => task.status === 'queued' && !this.active.has(task.id))
+        if (!candidate) continue
+        if (!nextTask || candidate.createdAt < nextTask.createdAt) {
+          nextOwner = owner
+          nextTask = candidate
+        }
+      }
+      if (!nextTask) break
+      const owner = nextOwner, task = nextTask
       const active = { owner, abort: new AbortController(), progress: null, done: null }
-      this.active.set(task.id, active); owners.add(owner)
+      this.active.set(task.id, active)
       active.done = this.execute(owner, task.id, active).catch(error => { this.report(error) }).finally(() => {
         this.active.delete(task.id); this.schedule()
       })

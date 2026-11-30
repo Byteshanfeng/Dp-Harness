@@ -212,6 +212,7 @@ export function createWorkflow(service, imageProvider) {
           if (error instanceof ImagingError && error.code==='CAD_OUTPUT_INVALID') throw error
           const failure=new ImagingError('CAD_CONVERSION_FAILED',422);failure.cause=error;throw failure
         }
+        report.layerNaming = 'component'
         report.dwgEngine = converter.name
         await saveJSON(join(active.run, 'cad-report.json'), report)
         return {files:['model.dwg','model.dxf','cad-report.json'],summary:report}

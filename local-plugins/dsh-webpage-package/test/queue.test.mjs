@@ -25,7 +25,7 @@ async function fixture(t, runner) {
   return { queue, table, root, errors }
 }
 
-test('queues are isolated; idempotent submissions start once; cancel only reaches its worker; retry uses fresh output', async t => {
+test('queues are isolated; same-conversation tasks run in parallel up to maxConcurrent; cancel only reaches its worker; retry uses fresh output', async t => {
   const starts = [], notifications = [], releases = new Map()
   const waitStart = () => { const next = deferred(); notifications.push(next); return next.promise }
   const { queue, root } = await fixture(t, async (task, active, recordWorker) => {
@@ -37,18 +37,21 @@ test('queues are isolated; idempotent submissions start once; cancel only reache
     return { folder: task.outputRoot, html: 'html', markdown: 'markdown', zip: 'zip' }
   })
   const input = { requestId: 'request-one', urls: ['https://one.example/a', 'https://one.example/b'] }
-  let started = waitStart()
-  await queue.submit('one', input, context(root)); const first = await started
+  const firstStart = waitStart(), secondStart = waitStart()
+  await queue.submit('one', input, context(root))
+  await Promise.all([firstStart, secondStart])
+  const [first, second] = queue.snapshot('one').tasks
   await queue.submit('one', input, context(root))
   assert.equal(queue.snapshot('one').tasks.length, 2)
+  assert.deepEqual(queue.snapshot('one').tasks.map(task => task.status), ['running', 'running'])
   assert.equal(queue.snapshot('two').tasks.length, 0)
   await assert.rejects(queue.action('two', first.id, 'cancel'), /TASK_NOT_FOUND/)
-  started = waitStart()
-  await queue.submit('two', { requestId: 'request-two', urls: ['https://two.example'] }, context(root)); const other = await started
+  await queue.submit('two', { requestId: 'request-two', urls: ['https://two.example'] }, context(root))
+  assert.equal(queue.snapshot('two').tasks[0].status, 'queued')
   const cancelled = queue.active.get(first.id).done
-  started = waitStart()
+  let started = waitStart()
   await queue.action('one', first.id, 'cancel'); await cancelled
-  const second = await started
+  const other = await started
   assert.equal(queue.snapshot('one').tasks[0].status, 'cancelled')
   assert.equal(queue.snapshot('two').tasks[0].status, 'running')
   const secondDone = queue.active.get(second.id).done
@@ -62,6 +65,36 @@ test('queues are isolated; idempotent submissions start once; cancel only reache
   releases.get(first.id).resolve(); await done
   assert.equal(queue.snapshot('one').tasks[0].status, 'completed')
   assert.equal(starts.filter(task => task.id === other.id).length, 1)
+})
+
+test('links added during an extraction start in submission order up to maxConcurrent', async t => {
+  const entered = [deferred(), deferred(), deferred()]
+  const release = [deferred(), deferred(), deferred()]
+  const starts = []
+  const { queue, root } = await fixture(t, async (task, active) => {
+    const index = starts.length
+    starts.push(task.url)
+    active.abort.signal.addEventListener('abort', release[index].resolve, { once: true })
+    entered[index].resolve()
+    await release[index].promise
+    return null
+  })
+  const urls = ['https://example.org/one', 'https://example.org/two', 'https://example.org/three']
+  await queue.submit('source', { requestId: 'initial-batch', urls: urls.slice(0, 1) }, context(root))
+  await entered[0].promise
+  await queue.submit('source', { requestId: 'added-batch', urls: urls.slice(1) }, context(root))
+  await entered[1].promise
+  assert.deepEqual(queue.snapshot('source').tasks.map(task => task.status), ['running', 'running', 'queued'])
+  for (let index = 0; index < urls.length; index++) {
+    await entered[index].promise
+    const [activeId, activeWorker] = [...queue.active.entries()][0]
+    assert.ok(activeId)
+    const done = activeWorker.done
+    release[index].resolve()
+    await done
+  }
+  assert.deepEqual(starts, urls)
+  assert.deepEqual(queue.snapshot('source').tasks.map(task => task.status), urls.map(() => 'completed'))
 })
 
 test('polls reuse unchanged history and invalidate on live progress, cancellation and clearing', async t => {
@@ -166,4 +199,33 @@ test('a durable failure stops scheduling, reports the failure and leaves subsequ
   await assert.rejects(queue.submit('one', { requestId: 'request-two', urls: ['https://one.example'] }, context(root)), /STORAGE_FAILED/)
   assert.equal(errors.length, 1)
   assert.throws(() => queue.snapshot('one'), /STORAGE_FAILED/)
+})
+
+test('workbench history survives reopening, spans source conversations and leaves room for new work', async t => {
+  const table = new Table()
+  await table.put('second-session', { tasks: [{ id: 'newer', createdAt: 2, status: 'completed' }] })
+  await table.put('first-session', { tasks: [{ id: 'older', createdAt: 1, status: 'completed' }] })
+  const root = await mkdtemp(join(tmpdir(), 'webpage-history-'))
+  const entered = deferred(), release = deferred()
+  const queue = new PackageQueue(table, async (_task, active) => {
+    active.abort.signal.addEventListener('abort', release.resolve, { once: true })
+    entered.resolve()
+    await release.promise
+    return null
+  }, { ...config, maxTasks: 1 }, assert.fail)
+  t.after(async () => { release.resolve(); await queue.dispose(); await rm(root, { recursive: true, force: true }) })
+  await queue.initialize()
+  const history = queue.historyResponse(null)
+  const tasks = (await history.json()).tasks
+  assert.deepEqual(tasks.map(task => [task.id, task.sourceSessionId]), [['older', 'first-session'], ['newer', 'second-session']])
+  const tag = history.headers.get('etag')
+  assert.equal(queue.historyResponse(tag).status, 304)
+  const input = { requestId: 'request-new', urls: ['https://example.org/new'] }
+  await queue.submit('first-session', input, context(root))
+  await entered.promise
+  const changed = await queue.historyResponse(tag).json()
+  assert.deepEqual(changed.tasks.map(task => task.status), ['completed', 'completed', 'running'])
+  await assert.rejects(queue.submit('first-session', { ...input, requestId: 'request-next' }, context(root)), /QUEUE_FULL/)
+  await queue.clear('first-session')
+  assert.deepEqual((await queue.historyResponse(null).json()).tasks.map(task => task.status), ['completed', 'running'])
 })

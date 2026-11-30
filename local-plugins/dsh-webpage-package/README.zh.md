@@ -22,9 +22,9 @@ kind: "package-bundle"
 <a id="use-the-panel"></a>
 ## 使用面板
 
-从左侧主导航打开“网页资料包”，页面自动沿用当前会话的本地工作区和模型。每行粘贴一个 HTTP(S) 链接，或导入 TXT、CSV。CSV 接受 `url`、`网址`、`链接` 列；没有网址表头时使用第一列。支持引号内的逗号；行格式错误时整批拒绝导入。同一批次内规范化后重复的链接只执行一次。
+从左侧主导航打开“网页资料包”，页面自动沿用当前会话的本地工作区和模型。每行粘贴一个 HTTP(S) 链接或一条小红书笔记分享文案，或导入 TXT、CSV。CSV 接受 `url`、`网址`、`链接` 列；没有网址表头时使用第一列。支持引号内的逗号；行格式错误时整批拒绝导入。同一批次内规范化后重复的链接只执行一次。
 
-保存目录留空时使用项目的 `网页资料包` 子目录，也可选择 Host 电脑上的绝对目录。点击“开始制作”将整批加入队列。每次尝试预留新成果子目录；重试保留此前文件，并复用项目 `.dsh/webpage-package` 目录中同一任务经过校验的抓取结果与译文。HTML 和 Markdown 在现有文档侧栏打开；ZIP 和成果文件夹通过 Host 的桌面文件处理程序打开。“执行详情”打开工作会话及审批请求。任务卡片按添加顺序倒序显示，最新任务在最上方，并显示文章名称和网站。清除已结束记录仅删除队列条目，不删除文件或工作会话日志。
+保存目录留空时使用项目的 `网页资料包` 子目录，也可选择 Host 电脑上的绝对目录。点击“开始制作”将整批加入队列。任务运行时可以继续粘贴链接，也可导入 TXT 或 CSV，追加到当前草稿。点击“加入队列”后，新链接按提交顺序接着处理。每次尝试预留新成果子目录；重试保留此前文件，并复用项目 `.dsh/webpage-package` 目录中同一任务经过校验的抓取结果与译文。在桌面工作台中，图文、Markdown 和文件夹通过系统默认应用打开。点击 ZIP 会在文件管理器中选中压缩包。打开结果显示在当前任务卡片下方。网页版和会话面板在文档侧栏预览 HTML 和 Markdown。“执行详情”打开工作会话及审批请求。主页面按添加时间倒序展示当前桌面配置中所有会话的任务，最新记录在最上方。重新打开或切换会话后仍可查看历史记录，未选择会话时也能查看。清除操作只作用于当前会话。清除已结束记录仅删除队列条目，不删除文件或工作会话日志。
 
 <a id="execution-and-recovery"></a>
 ## 执行与恢复
@@ -40,7 +40,7 @@ kind: "package-bundle"
 
 本 bundle 随建筑桌面发行版提供。Host 插件依赖 Connection、存储域、Session 投影、Session 控制器、Agent 注册表和预设注册表，同时必须安装随附技能提供器。开发时使用 `pnpm --dir local-plugins/dsh-webpage-package run build` 构建客户端，通过 `dsh` profile 启动应用。
 
-`webpage-package` 配置项包括 `agentPreset`（默认 `standard`）、`maxURLs`（每次导入 50 个）、`maxTasks`（每会话保留 200 条记录）、`maxConcurrent`（Host 并发 2 个）、`maxImportBytes`（1 MiB）、`maxOutputBytes`（压缩前后各 256 MiB）、`taskTimeoutMs`（30 分钟）、`scriptTimeoutMs`（120000，请求的 shell 前台等待时间）和 `pollIntervalMs`（1500）。预设必须提供技能、文件和 shell 工具。Desktop 通过 `load_workspace_dependencies` 提供 Python；技能还要求 PATH 中有 `curl`。工作会话工具继续遵守 Harness 文件权限、审批与沙箱设置。
+`webpage-package` 配置项包括 `agentPreset`（默认 `standard`）、`maxURLs`（每次导入 50 个）、`maxTasks`（每会话最多 200 个排队、运行或正在取消的任务）、`maxConcurrent`（Host 并发 2 个）、`maxImportBytes`（1 MiB）、`maxOutputBytes`（压缩前后各 256 MiB）、`taskTimeoutMs`（30 分钟）、`scriptTimeoutMs`（120000，请求的 shell 前台等待时间）和 `pollIntervalMs`（1500）。预设必须提供技能、文件和 shell 工具。Desktop 通过 `load_workspace_dependencies` 提供 Python；技能还要求 PATH 中有 `curl`。工作会话工具继续遵守 Harness 文件权限、审批与沙箱设置。
 
 <a id="implementation"></a>
 ## 实现

@@ -41,8 +41,8 @@ export function WebpagePage({ face, useSessions, useSessionStatus, t }) {
   return <section className="wp-page">
     <header className="wp-page-heading"><h1>{t('title')}</h1></header>
     <div className="wp-page-content">
-      {selected ? <MainQueue key={selected.id} binding={face(selected.id)} sessionId={selected.id}
-        useSessions={useSessions} useSessionStatus={useSessionStatus} t={t} /> : <p>{t('noProject')}</p>}
+      <MainQueue key={selected?.id ?? ''} binding={face(selected?.id ?? '', true)} sessionId={selected?.id ?? ''}
+        useSessions={useSessions} useSessionStatus={useSessionStatus} t={t} />
     </div>
   </section>
 }
@@ -85,9 +85,9 @@ function PanelContent({ state, standalone, useSessions, useSessionStatus, sessio
           <Button size="sm" disabled={state.busy} onClick={() => { void pick() }}>{t('browse')}</Button>
         </div>
       </div>
-      <div className="wp-submit-row"><p className="wp-muted">{cwd ? t('hint') : t('noProject')}</p>
+      <div className="wp-submit-row"><p className="wp-muted">{t(!cwd ? 'noProject' : running ? 'queueHint' : 'hint')}</p>
         <Button type="submit" variant="primary" disabled={!cwd || !state.text.trim() || state.busy || state.loading}>
-          {t(state.busy ? 'busy' : 'start')}
+          {t(state.busy ? 'busy' : running ? 'enqueue' : 'start')}
         </Button>
       </div>
     </form>
@@ -120,9 +120,12 @@ function PanelContent({ state, standalone, useSessions, useSessionStatus, sessio
           {ACTIVE.has(task.status) ? <Button size="sm" disabled={state.busy || task.status === 'cancelling'} onClick={() => { void action('cancel', task.id) }}>{t('cancel')}</Button> :
             task.status !== 'completed' && <Button size="sm" variant="outline" disabled={state.busy} onClick={() => { void action('retry', task.id) }}>{t('retry')}</Button>}
         </div>
+        {state.fileAction?.id === task.id && <p className={state.fileAction.failed ? 'wp-error' : 'wp-muted'} role={state.fileAction.failed ? 'alert' : 'status'}>
+          {t(state.fileAction.message)}
+        </p>}
       </li>})}</ol>}
-    {state.tasks.some(task => !ACTIVE.has(task.status)) && <div className="wp-clear"><Button size="sm" disabled={state.busy} onClick={() => { void action('clear') }}>{t('clear')}</Button></div>}
+    {state.tasks.some(task => !ACTIVE.has(task.status) && (!standalone || task.sourceSessionId === sessionId)) && <div className="wp-clear"><Button size="sm" disabled={state.busy} onClick={() => { void action('clear') }}>{t(standalone ? 'clearSession' : 'clear')}</Button></div>}
   </div>
 }
 
-const errors = Object.fromEntries(['INVALID_URL', 'INVALID_IMPORT', 'IMPORT_TOO_LARGE', 'INVALID_DESTINATION', 'QUEUE_FULL', 'NO_MODEL_OR_PROJECT', 'TASK_NOT_FOUND', 'TASK_BUSY', 'INTERRUPTED', 'TASK_FAILED', 'TASK_INCOMPLETE', 'TASK_TIMEOUT', 'OUTPUT_INVALID', 'STORAGE_FAILED', 'SESSION_UNAVAILABLE', 'UNAVAILABLE', 'DRAFT_STORAGE_FAILED', 'INVALID_REQUEST', 'OPERATION_FAILED'].map(key => [key, true]))
+const errors = Object.fromEntries(['INVALID_URL', 'INVALID_IMPORT', 'IMPORT_TOO_LARGE', 'INVALID_DESTINATION', 'QUEUE_FULL', 'NO_MODEL_OR_PROJECT', 'TASK_NOT_FOUND', 'TASK_BUSY', 'INTERRUPTED', 'TASK_FAILED', 'TASK_INCOMPLETE', 'XHS_NOTE_UNAVAILABLE', 'XHS_APP_ONLY', 'TASK_TIMEOUT', 'OUTPUT_INVALID', 'STORAGE_FAILED', 'SESSION_UNAVAILABLE', 'UNAVAILABLE', 'DRAFT_STORAGE_FAILED', 'INVALID_REQUEST', 'OPERATION_FAILED'].map(key => [key, true]))

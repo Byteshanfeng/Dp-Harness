@@ -53,8 +53,15 @@ def figure_html(b, caption, single=True):
     f = b["file"]
     num = re.match(r"\d+", f)
     num = num.group(0) if num else ""
-    cap = caption or ("图片 " + num if num else "图片")
+    is_video = f.lower().endswith(".mp4")
+    default_label = ("视频 " if is_video else "图片 ") + num if num else ("视频" if is_video else "图片")
+    cap = caption or default_label
     label = ("%s · %s" % (num, cap)) if num and not cap.startswith(num) else cap
+    if is_video:
+        return ('<figure><video src="images/{f}" controls preload="metadata" '
+                'style="width:100%;max-height:75vh;display:block;border-radius:10px;background:#000"></video>'
+                '<figcaption>{label}（<a href="images/{f}" target="_blank">打开视频文件</a>）</figcaption></figure>').format(
+                    f=esc(f), label=esc(label))
     return ('<figure><a href="images/{f}" target="_blank">'
             '<img src="images/{f}" alt="{cap}" loading="lazy"></a>'
             '<figcaption>{label}</figcaption></figure>').format(
@@ -111,6 +118,15 @@ def main():
     blocks = content["blocks"]
     texts = [b for b in blocks if b["type"] == "text"]
     paragraphs = tr.get("paragraphs") or []
+    changed = sum(block["text"].strip() != paragraph.strip() for block, paragraph in zip(texts, paragraphs))
+    heading = "正文"
+    if texts:
+        if changed == 0:
+            heading = "正文（原文）"
+        elif changed == len(texts):
+            heading = "正文（中文译文）"
+        else:
+            heading = "正文（原文与译文）"
     referenced_images = {b["file"] for b in blocks if b["type"] in ("image", "cover")}
     if content.get("cover"):
         referenced_images.add(content["cover"])
@@ -128,16 +144,17 @@ def main():
     copyright_note = tr.get("copyright_note") or (
         "图片与文字版权归原作者及 %s 所有，仅供个人学习参考使用。" % content.get("site", "原网站"))
 
-    # Auto-note about captions, so a guessed description is never passed off as original.
-    alts = [b.get("alt", "") for b in blocks if b.get("type") in ("image", "cover")]
-    if not any(a.strip() for a in alts):
-        auto_note = ("原网页所有图片均未附图注（alt 属性为空）。交付物中的中文图注为便于查阅、"
-                     "依据画面内容所作的中性标注，并非原文内容，仅供参考；技术图纸的具体图名"
-                     "请以图内文字为准。")
-    else:
-        auto_note = ("中文图注中依据画面内容补充的部分为便于查阅的参考标注，并非原文内容；"
-                     "请以原图内文字为准。")
-    if not any("图注" in n for n in notes):
+    # Auto-note about captions only when custom captions are delivered, so a guessed description is never passed off as original.
+    has_custom_captions = any(isinstance(v, str) and v.strip() for v in captions.values())
+    if has_custom_captions and not any("图注" in n for n in notes):
+        alts = [b.get("alt", "") for b in blocks if b.get("type") in ("image", "cover")]
+        if not any(a.strip() for a in alts):
+            auto_note = ("原网页所有图片均未附图注（alt 属性为空）。交付物中的中文图注为便于查阅、"
+                         "依据画面内容所作的中性标注，并非原文内容，仅供参考；技术图纸的具体图名"
+                         "请以图内文字为准。")
+        else:
+            auto_note = ("中文图注中依据画面内容补充的部分为便于查阅的参考标注，并非原文内容；"
+                         "请以原图内文字为准。")
         notes.append(auto_note)
     notes.append(copyright_note)
 
@@ -169,7 +186,7 @@ def main():
             parts.append('<div class="row"><dt>%s</dt><dd>%s</dd></div>' % (esc(k), esc(v)))
         parts.append('</dl></div></section>')
 
-    parts.append('<section><h2>正文</h2>')
+    parts.append('<section><h2>%s</h2>' % heading)
     prose_buf, img_buf = [], []
     ti = 0
     warnings = []
@@ -208,7 +225,7 @@ def main():
         parts.append('<section><h2>说明</h2>%s</section>'
                      % "".join('<p class="note" style="margin-top:12px">%s</p>' % esc(n) for n in notes))
     parts.append('<footer><p>原文来源：%s<br><a href="%s" target="_blank">%s</a></p>'
-                 '<p>整理日期：%s　|　点击任一图片可查看原尺寸大图。完整译文与原文对照见同目录「中文介绍.md」。</p></footer>'
+                 '<p>整理日期：%s　|　点击任一图片可查看原尺寸大图。</p></footer>'
                  % (esc(site or "原网站"), esc(source), esc(source), today))
     parts.append('</div></body></html>')
     html_doc = "\n".join(parts)
@@ -217,13 +234,13 @@ def main():
     md = ["# %s" % title_zh, ""]
     if subtitle_zh:
         md += [subtitle_zh, ""]
-    md += ["> 原文为外文，以下为全文中文翻译", "> 来源：%s" % source,
+    md += ["> 来源：%s" % source,
            "> 整理日期：%s" % today, "", "---", ""]
     if meta:
         md += ["## 项目信息", "", "| 项目 | 内容 |", "| --- | --- |"]
         md += ["| %s | %s |" % (k, str(v).replace("|", "\\|")) for k, v in meta]
-        md += [""]
-    md += ["---", "", "## 正文（中文译文）", ""]
+        md += ["", "---", ""]
+    md += ["## " + heading, ""]
     ti = 0
     for b in blocks:
         if b["type"] == "text":
@@ -232,7 +249,12 @@ def main():
         elif b["type"] in ("image", "cover"):
             cap = captions.get(b["file"], "")
             alt = (cap or b["file"]).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]").replace("\n", " ")
-            md.append("![%s](images/%s)" % (alt, quote(b["file"])))
+            if b["file"].lower().endswith(".mp4"):
+                md.append('<video src="images/%s" controls preload="metadata" width="100%%"></video>' % quote(b["file"]))
+                md.append("")
+                md.append("[▶ 播放 / 下载视频 %s](images/%s)" % (alt, quote(b["file"])))
+            else:
+                md.append("![%s](images/%s)" % (alt, quote(b["file"])))
             md.append("")
     image_meta = {m["file"]: m for m in content.get("images", [])}
     md += ["---", "", "## 图片清单", ""]
@@ -247,7 +269,7 @@ def main():
     md += [""]
     if notes:
         md += ["## 备注", ""] + ["- " + n for n in notes] + [""]
-    if original:
+    if original and (changed or original != paragraphs):
         md += ["---", "", "## 附：原文（供核对）", ""]
         md += ["> " + o.replace("\n", " ") for o in original] + [""]
     md += ["---", "", "双击同目录下 `index.html` 可在浏览器中查看完整中文图文页。", ""]

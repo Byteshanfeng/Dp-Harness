@@ -57,3 +57,24 @@ test('progress follows committed scraping and packaging calls; failed completion
   assert.equal(state.files, null)
   assert.equal(state.ended, 'completed')
 })
+
+test('Xiaohongshu share messages preserve query parameters on note and short links', () => {
+  const note = 'https://www.xiaohongshu.com/discovery/item/0123456789abcdef01234567?xsec_token=sample=&xsec_source=pc_share'
+  assert.deepEqual(parseImport('4 【蛋糕 - 作者 | 小红书】 😆 abc 😆 ' + note), [note])
+  assert.deepEqual(parseImport('小红书分享\nhttp://xhslink.com/a/example\n复制后打开小红书'), ['http://xhslink.com/a/example'])
+  assert.throws(() => parseImport('分享 https://xhslink.com/a/one https://xhslink.com/a/two'))
+  assert.throws(() => parseImport('分享 https://www.xiaohongshu.com.example.org/explore/123'))
+})
+
+test('a note capture failure stays visible until a later capture succeeds', () => {
+  const call = id => ({type:'tool/call',data:{name:'bash',arguments:'prepare_page.py',callId:id}})
+  const result = (id, text) => ({type:'tool/result',data:{message:{toolCallId:id,content:[{type:'text',text}]}}})
+  let state = progressDefinition.apply(progressDefinition.init(),call('one'))
+  state = progressDefinition.apply(state,result('one','unavailable\n[exit code: 42]'))
+  assert.equal(state.noteError, 'XHS_NOTE_UNAVAILABLE')
+  state = progressDefinition.apply(state,call('blocked'))
+  state = progressDefinition.apply(state,result('blocked','app only\n[exit code: 43]'))
+  assert.equal(state.noteError, 'XHS_APP_ONLY')
+  state = progressDefinition.apply(state,call('two'))
+  assert.equal(progressDefinition.apply(state,result('two','{}')).noteError,null)
+})
